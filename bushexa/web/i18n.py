@@ -252,6 +252,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     "board.page_title":     {"ko": "출발 게시판",          "en": "Departure Board"},
     "board.btn.table":      {"ko": "표",                 "en": "Table"},
     "board.btn.flap":       {"ko": "Split-flap",         "en": "Split-flap"},
+    "board.credit":         {"ko": "Split-flap 연출은 rainygirl 의 renkuos-rdeparture(MIT)를 참고했습니다.",
+                             "en": "Split-flap motion inspired by rainygirl's renkuos-rdeparture (MIT)."},
 
     # ── Stop names: parenthetical annotations & direction (ADR-014) ────────
     # 방향 주석은 목적지 이름으로 표기한다: 시내 → Ulsan, 학교/UNIST → UNIST.

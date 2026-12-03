@@ -742,6 +742,10 @@ span.c-route {
     .dboard.flap .is-flipping .fl-leaf { animation: none; visibility: hidden; }
 }
 
+.dboard-credit { margin: 0.6rem 0 0; font-size: 0.75rem; text-align: right; }
+.dboard-credit a { color: #7f8a96; text-decoration: none; }
+.dboard-credit a:hover { text-decoration: underline; }
+
 /* 좁은 화면: 현재위치 열 숨김 */
 @media (max-width: 560px) {
     .dboard .c-present { display: none; }

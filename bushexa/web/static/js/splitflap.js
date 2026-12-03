@@ -15,12 +15,21 @@
  *     · 모드를 split-flap으로 전환할 때(=수동) → 모두 빈 날에서 목표까지 reveal
  *     · 15초 HTMX 갱신 후 → 값이 바뀐 셀만 직전값에서 새 값으로 넘김(슬롯 인덱스 기준)
  * - prefers-reduced-motion 이거나 탭이 숨겨져 있으면 넘기지 않고 바로 표시한다.
+ * - 갱신 경합: 15초 갱신이 플립 도중에 오면, 진행 중이던 목표가 아니라 '지금 화면에 보이는 날'
+ *   (shown)에서 새 값까지 이어서 넘긴다(중간 글자에서 목표로 튀지 않는다).
  * - 상태: localStorage('boardDisplay'), 기본 'table'. CDN 의존 없음.
+ *
+ * 참고·출처(Credit): 기계식 플립의 동작 모델(변경된 칸만 넘김, 도중 갱신은 진행 중인 플립을
+ *   마친 뒤 이어서 처리, 칸마다 무작위 시작 편차, 윗날 접힘·아랫날 펼침과 명암)은
+ *   rainygirl 의 renkuos-rdeparture (MIT, https://github.com/rainygirl/renkuos-rdeparture)
+ *   의 Board.cpp 를 참고했다. 코드는 가져오지 않았고 이 구현은 DOM/CSS 로 새로 작성했다.
  */
 (function () {
   "use strict";
 
-  var lastValues = Object.create(null);  // slotIndex|field → 직전 표시값(스왑에도 유지)
+  // slotIndex|field → 지금 화면에 보이는 날(글자 배열). 플립 스텝마다 갱신되어 스왑에도 유지된다.
+  // 플립 도중 갱신이 와도 여기서 이어 넘긴다(목표값이 아니라 '보이는 값' 기준).
+  var shown = Object.create(null);
 
   // ── 기계 상수 ────────────────────────────────────────────────
   var FLIP_MS = 90;         // 날개 한 장 넘기는 시간(ms). 윗날 절반 + 아랫날 절반
@@ -156,7 +165,7 @@
   }
 
   /* 모듈을 seq 대로 한 장씩 등속으로 넘긴다. */
-  function run(m, from, seq, field, delay) {
+  function run(m, from, seq, field, delay, rec, idx) {
     if (!seq.length) return;
     var ms = Math.round(FLIP_MS * (1 + (Math.random() * 2 - 1) * SPEED_JITTER));
     m.style.setProperty("--flip", ms + "ms");
@@ -172,6 +181,7 @@
       void m.offsetWidth;               // reflow → 매 장 애니메이션 재생
       m.classList.add("is-flipping");
       cur = next;
+      rec[idx] = next === BLANK ? BLANK : next;   // 지금 보이는 날 기록(갱신 경합용)
       pushTimer(setTimeout(i < seq.length ? flip : settle, ms));
     }
     function settle() {
@@ -198,7 +208,7 @@
   }
 
   /* prev: 넘기기 시작할 값(null → 넘기지 않고 바로 val 표시). */
-  function renderModules(cell, prev, delayBase) {
+  function renderModules(cell, prev, delayBase, key) {
     var val = origValue(cell);
     var field = cell.dataset.field;
     cell.classList.add("flap-host");
@@ -210,6 +220,7 @@
     if (field === "time") {
       // 시각: 숫자 자리마다 [공백,0–9] 드럼 모듈, 콜론은 고정 구분자
       var chars = Array.from(val);
+      var rec = shown[key] = chars.slice();
       var prevChars = prev === null ? null : Array.from(prev);
       chars.forEach(function (ch, idx) {
         if (ch === ":") { cell.appendChild(makeSep(ch)); return; }
@@ -217,7 +228,8 @@
         if (DIGIT_DRUM.indexOf(from) === -1) from = BLANK;
         var m = makeModule(ch, from, field);
         cell.appendChild(m);
-        run(m, from, flipSeq(DIGIT_DRUM, from, ch), field, delay());
+        rec[idx] = from;
+        run(m, from, flipSeq(DIGIT_DRUM, from, ch), field, delay(), rec, idx);
       });
     } else {
       // 노선·행선: 통째 날개 1개. 정렬된 드럼을 앞으로 넘겨 목표에 안착
@@ -226,7 +238,8 @@
       if (drum.indexOf(start) === -1) start = BLANK;
       var mw = makeModule(val, start, field);
       cell.appendChild(mw);
-      run(mw, start, flipSeq(drum, start, val, MAX_WORD_FLIPS), field, delay());
+      var recw = shown[key] = [start];
+      run(mw, start, flipSeq(drum, start, val, MAX_WORD_FLIPS), field, delay(), recw, 0);
     }
   }
 
@@ -254,17 +267,22 @@
         var prev = null;                     // null = 넘기지 않음
         if (!still) {
           if (reveal) prev = BLANK;
-          else if (lastValues[key] !== undefined && lastValues[key] !== val) prev = lastValues[key];
+          else if (shown[key] !== undefined) {
+            var seen_ = shown[key].join("");  // 지금 보이는 값(플립 도중이면 중간 글자)
+            if (seen_ !== val) prev = seen_;
+          }
         }
-        renderModules(cell, prev, slot * ROW_STAGGER);
-        lastValues[key] = val;
+        renderModules(cell, prev, slot * ROW_STAGGER, key);
       });
     } else {
       eachFlapCell(function (cell) {
         renderPlain(cell);
-        lastValues[slotIndex(cell) + "|" + (cell.dataset.field || "")] = origValue(cell);
+        shown[slotIndex(cell) + "|" + (cell.dataset.field || "")] = Array.from(origValue(cell));
       });
     }
+
+    var credit = document.getElementById("dboard-credit");
+    if (credit) credit.hidden = mode !== "flap";   // 출처 표기는 Split-flap 모드에서만
 
     document.querySelectorAll(".seg-btn").forEach(function (btn) {
       var on = btn.dataset.display === mode;
