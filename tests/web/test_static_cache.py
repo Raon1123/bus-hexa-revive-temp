@@ -62,12 +62,43 @@ def test_url_for_static_appends_mtime_version(app):
 
 
 def test_rendered_page_static_urls_are_versioned(app):
-    """/board HTML 의 /static/ 로 시작하는 href·src 는 모두 v= 를 가진다."""
+    """/board HTML 의 /static/ URL 중 디스크에 실제로 있는 파일은 모두 v= 를 가진다.
+
+    media 처럼 .gitignore 대상이라 CI 체크아웃에 없을 수 있는 파일은 v 를
+    요구하지 않는다(파일이 없으면 v 를 생략하는 것이 정상 동작). 저장소에
+    커밋된 파일(style.css) 은 항상 있으므로 최소 하나는 v 가 붙었는지 확인한다.
+    """
     html = app.test_client().get("/board").get_data(as_text=True)
     urls = re.findall(r'(?:href|src)="(/static/[^"]*)"', html)
     assert urls
+    versioned = 0
     for u in urls:
+        path = u.split("?", 1)[0][len("/static/"):]
+        if not os.path.isfile(os.path.join(app.static_folder, path)):
+            continue
         assert re.search(r"[?&]v=\d+", u), u
+        versioned += 1
+    assert versioned >= 1
+    assert any(
+        u.startswith("/static/style.css") and re.search(r"[?&]v=\d+", u)
+        for u in urls
+    ), urls
+
+
+def test_render_with_missing_static_file_omits_version(tmp_static_app):
+    """저장소 상태와 무관하게, 임시 정적 폴더에 없는 파일의 URL 은 v 없이 렌더되고 있는 파일은 v 를 가진다."""
+    from flask import render_template_string
+    app, root = tmp_static_app
+    (root / "here.css").write_text("a{}")
+    tpl = (
+        '<link href="{{ url_for("static", filename="here.css") }}">'
+        '<img src="{{ url_for("static", filename="media/absent-xyz.ico") }}">'
+    )
+    with app.test_request_context():
+        html = render_template_string(tpl)
+    assert re.search(r'/static/here\.css\?v=\d+', html)
+    assert '/static/media/absent-xyz.ico"' in html
+    assert "absent-xyz.ico?" not in html
 
 
 def test_missing_static_file_gets_no_version(app):
