@@ -73,8 +73,13 @@ def test_board_ok(client):
     assert 'id="board-table"' in html, (
         'id="board-table" container missing from /board response'
     )
-    assert 'hx-trigger="every 15s"' in html, (
-        'hx-trigger="every 15s" missing from /board response (TP-001 §8)'
+    # PERF-06: 탭이 보일 때만 15초마다, 다시 보이면 곧바로 한 번 갱신한다(주기 15초는 그대로).
+    expected = (
+        'hx-trigger="every 15s [document.visibilityState===\'visible\'], '
+        'visibilitychange[document.visibilityState===\'visible\'] from:document"'
+    )
+    assert expected in html, (
+        f"{expected} missing from /board response (TP-001 §8, PERF-06)"
     )
 
 

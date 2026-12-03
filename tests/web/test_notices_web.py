@@ -180,10 +180,13 @@ def test_lite_renders_notice_as_plain_text(app):
 @freeze_time("2026-10-02T12:00:00+09:00")
 @pytest.mark.parametrize("url, surface", [("/board", "board"), ("/unist", "unist"), ("/stops", "stops")])
 def test_htmx_pages_poll_notice_region(app, url, surface):
-    """표만 부분 갱신하는 화면은 공지 영역을 따로 60초마다 다시 불러온다."""
+    """표만 부분 갱신하는 화면은 공지 영역을 따로 60초마다, 탭이 보일 때만 다시 불러온다."""
     html = _html(app.test_client(), url)
     assert f'hx-get="/partial/notices?surface={surface}&amp;lang=ko"' in html
-    assert 'hx-trigger="every 60s"' in html
+    assert (
+        'hx-trigger="every 60s [document.visibilityState===\'visible\'], '
+        'visibilitychange[document.visibilityState===\'visible\'] from:document"'
+    ) in html
 
 
 @freeze_time("2026-10-02T12:00:00+09:00")
@@ -212,6 +215,19 @@ def test_notice_partial_reflects_phase_change_and_expiry(app):
     assert "743번은 이제" in after and "10월 3일부터" not in after
     assert 'id="notice-region"' in expired and "notice-list" not in expired   # 자리는 유지
     assert "<html" not in before
+
+
+@freeze_time("2026-10-02T12:00:00+09:00")
+@pytest.mark.parametrize("surface", ["board", "unist", "stops"])
+def test_notice_partial_reemits_visibility_trigger(app, surface):
+    """공지 조각은 자기 자신을 outerHTML 로 바꾸므로, 응답에 가시성 조건이 든 60초 트리거가
+    다시 들어 있어야 폴링이 이어진다(없으면 첫 갱신 뒤 멈춘다)."""
+    html = _html(app.test_client(), f"/partial/notices?surface={surface}")
+    assert (
+        'hx-trigger="every 60s [document.visibilityState===\'visible\'], '
+        'visibilitychange[document.visibilityState===\'visible\'] from:document"'
+    ) in html
+    assert 'hx-swap="outerHTML"' in html
 
 
 @pytest.mark.parametrize("surface", ["", "timetable", "admin", "<x>"])

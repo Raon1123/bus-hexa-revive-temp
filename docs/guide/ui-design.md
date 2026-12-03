@@ -35,9 +35,13 @@ audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 |---|---|---|---|
 | `partial/board_table.html` | `/partial/board` | every 15s, `innerHTML` | `board.html` 의 `#board-table` |
 | `stops_partial.html` | `/partial/stops?stop_id=` | every 10s, `outerHTML` | **조각 자신**이 hx 속성을 다시 내보냄(올바른 패턴) |
-| `unist_partial.html` | `/partial/unist` | every 30s, `outerHTML` | `unist_board.html` 바깥 div 에만 있음 — **결함, §7** |
+| `unist_partial.html` | `/partial/unist` | every 30s, `outerHTML` | `unist_board.html` 의 **교체 대상 밖** 폴링 요소(`hx-target="#unist-grid"`) — PERF-06 으로 해결 |
 
-**규칙: `outerHTML` swap 을 쓰면 응답 조각이 hx 속성을 포함해야 한다.** 아니면 첫 교체 후 폴링이 멈춘다. 안전한 기본은 바깥 컨테이너 고정 + `innerHTML`.
+**규칙 1: `outerHTML` swap 이면 폴링 요소를 교체 대상 안에 두지 않는다**(대상 밖 요소 + `hx-target`), 또는 응답 조각이 hx 속성을 다시 포함해야 한다. 아니면 첫 교체 후 폴링이 멈춘다. 안전한 기본은 바깥 컨테이너 고정 + `innerHTML`.
+
+**규칙 2: 폴링은 탭이 보일 때만 돈다(PERF-06).** 표준 트리거(N = 주기 초):
+`hx-trigger="every Ns [document.visibilityState==='visible'], visibilitychange[document.visibilityState==='visible'] from:document"`
+숨겨진 탭은 요청하지 않고, 다시 보이면 곧바로 1회 갱신한다. 주기는 board 15s, stops 10s, unist 30s, notices 60s. `/lite` 는 meta refresh 15초라 대상 아님.
 
 조각 템플릿은 `<html>`/`<head>` 없이 쓰고, 전체 페이지가 같은 조각을 `{% include %}` 해 첫 렌더와 갱신 결과를 일치시킨다.
 
@@ -140,7 +144,7 @@ PR #6 에서 두 방식을 함께 둔다. 첫 방문에 하나를 무작위로 �
 
 | 항목 | 내용 | 위치 |
 |---|---|---|
-| `/unist` 자동 갱신이 1회 후 멈춤 | 바깥 `div#unist-grid` 에만 hx 속성이 있고, `outerHTML` 로 교체되는 조각의 `div#unist-grid` 에는 없다. 초기 렌더에서 같은 id 가 중첩되기도 한다 | `templates/unist_board.html`, `templates/unist_partial.html` |
+| ~~`/unist` 자동 갱신이 1회 후 멈춤~~ **해결됨(PERF-06)** | 원인: hx 속성이 `outerHTML` 로 교체되는 `div#unist-grid` 에만 있어 교체 후 사라졌다. 해결: 폴링 요소를 교체 대상 밖에 두고 `hx-target="#unist-grid"` 로 교체(초기 렌더의 중복 id 도 사라짐) | `templates/unist_board.html` |
 | `/lite` 에 공지 배너 없음 | 743 공지 같은 운영 공지가 lite 사용자에게 보이지 않는다 | `templates/board_lite.html` |
 | 변경이력 추가/삭제가 audit 되지 않음 | 다른 관리자 편집은 `_audit` 기록 | `routes/admin.py` changelog 핸들러 |
 | 미사용 웹폰트 | SeoulNamsan 3종(약 3.4MB)이 번들에 있으나 참조 없음 | `static/vendor/fonts` |

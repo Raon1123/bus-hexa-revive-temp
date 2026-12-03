@@ -27,7 +27,7 @@
 #}
 <div id="board-table"
      hx-get="/partial/board"
-     hx-trigger="every 15s"
+     hx-trigger="every 15s [document.visibilityState==='visible'], visibilitychange[document.visibilityState==='visible'] from:document"
      hx-swap="innerHTML">
     {% include "partial/board_table.html" %}
 </div>

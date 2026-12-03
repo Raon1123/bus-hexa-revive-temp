@@ -11,14 +11,11 @@
 </div>
 {% endif %}
 
-{#
-  TP-004 §2: id="unist-grid" 컨테이너에 HTMX 자동갱신 속성
-  hx-get="/partial/unist"  hx-trigger="every 30s"  hx-swap="outerHTML"
-#}
-<div id="unist-grid"
+{# 폴링 요소는 교체 대상(#unist-grid) 밖에 둔다. 대상 안에 두면 outerHTML 교체 때 사라져 첫 갱신 뒤 폴링이 멈춘다(PERF-06). #}
+<div hidden
      hx-get="/partial/unist"
-     hx-trigger="every 30s"
-     hx-swap="outerHTML">
-    {% include "unist_partial.html" %}
-</div>
+     hx-trigger="every 30s [document.visibilityState==='visible'], visibilitychange[document.visibilityState==='visible'] from:document"
+     hx-target="#unist-grid"
+     hx-swap="outerHTML"></div>
+{% include "unist_partial.html" %}
 {% endblock %}
