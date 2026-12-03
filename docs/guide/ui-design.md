@@ -130,7 +130,7 @@ PR #6 에서 두 방식을 함께 둔다. 첫 방문에 하나를 무작위로 �
 
 **B. 노선별 정류장 목록** — `web/route_lines.py` `build_route_lines(today)`. `route_diagram` 의 경로에서 정류장만 뽑고, 시행 전 변경은 "10/3부터"/"10/2까지" 예고로 함께 보인다. 표시명은 `STOP_LABEL`, 링크는 UNIST → `/busno?bus=`, `ROUTE_MAP_STOP_LINK` → `/stops?stop_id=`(미리 선택·즉시 조회).
 
-**A/B 카운터** — `services/route_map_ab.py`, `<data_dir>/route_map_ab.json`(날짜별, `locked_update_json`, git ignore). 노출 `view_a/b` 는 서버가, 전환 `switch_to_a/b`·조작 이벤트는 `POST /info/event`(sendBeacon)로 센다. 관리자 대시보드에 방식별 노출·전환·전환율.
+**A/B 카운터** — `services/route_map_ab.py`, SQLite `route_map_ab_counter`(날짜·이벤트별, 상세는 architecture.md; 예전 `route_map_ab.json` 은 이관 뒤 백업). 노출 `view_a/b` 는 서버가, 전환 `switch_to_a/b`·조작 이벤트는 `POST /info/event`(sendBeacon)로 센다. 관리자 대시보드에 방식별 노출·전환·전환율.
 
 - 텍스트(`VIA_STOPS`, `info.html` 표·배너)는 날짜 게이트가 없으므로 "10/3부터"처럼 문구에 시행일을 적는다.
 - 테스트: `tests/web/test_route_diagram.py`(지도 규칙·지리·날짜 게이트·철도·상호작용 속성), `tests/web/test_route_map_page.py`(목록·A/B·`/stops` 미리 선택·관리자 표).

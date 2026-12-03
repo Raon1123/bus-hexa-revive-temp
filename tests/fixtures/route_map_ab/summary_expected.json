@@ -1,0 +1,146 @@
+{
+ "arms": [
+  {
+   "name": "A 지도",
+   "recent": {
+    "rate": 0.125,
+    "switches": 2,
+    "views": 16
+   },
+   "total": {
+    "rate": 0.15384615384615385,
+    "switches": 4,
+    "views": 26
+   }
+  },
+  {
+   "name": "B 목록",
+   "recent": {
+    "rate": 0.2,
+    "switches": 3,
+    "views": 15
+   },
+   "total": {
+    "rate": 0.17391304347826086,
+    "switches": 4,
+    "views": 23
+   }
+  }
+ ],
+ "daily": [
+  {
+   "day": "2026-12-03",
+   "list_link": 0,
+   "map_line": 0,
+   "map_link": 0,
+   "map_stop": 0,
+   "switch_to_a": 1,
+   "switch_to_b": 0,
+   "view_a": 1,
+   "view_b": 2
+  },
+  {
+   "day": "2026-12-02",
+   "list_link": 0,
+   "map_line": 0,
+   "map_link": 2,
+   "map_stop": 0,
+   "switch_to_a": 0,
+   "switch_to_b": 1,
+   "view_a": 5,
+   "view_b": 0
+  },
+  {
+   "day": "2026-12-01",
+   "list_link": 1,
+   "map_line": 2,
+   "map_link": 0,
+   "map_stop": 0,
+   "switch_to_a": 2,
+   "switch_to_b": 0,
+   "view_a": 3,
+   "view_b": 4
+  },
+  {
+   "day": "2026-11-28",
+   "list_link": 0,
+   "map_line": 0,
+   "map_link": 0,
+   "map_stop": 2,
+   "switch_to_a": 0,
+   "switch_to_b": 1,
+   "view_a": 7,
+   "view_b": 9
+  },
+  {
+   "day": "2026-11-20",
+   "list_link": 4,
+   "map_line": 5,
+   "map_link": 1,
+   "map_stop": 3,
+   "switch_to_a": 1,
+   "switch_to_b": 2,
+   "view_a": 10,
+   "view_b": 8
+  }
+ ],
+ "days": 7,
+ "rows": [
+  {
+   "desc": "노출",
+   "event": "view_a",
+   "recent": 16,
+   "total": 26,
+   "variant": "A 지도"
+  },
+  {
+   "desc": "노출",
+   "event": "view_b",
+   "recent": 15,
+   "total": 23,
+   "variant": "B 목록"
+  },
+  {
+   "desc": "B 목록으로 전환",
+   "event": "switch_to_b",
+   "recent": 2,
+   "total": 4,
+   "variant": "A 지도"
+  },
+  {
+   "desc": "A 지도로 전환",
+   "event": "switch_to_a",
+   "recent": 3,
+   "total": 4,
+   "variant": "B 목록"
+  },
+  {
+   "desc": "노선 선택(번호 칩·pill·선)",
+   "event": "map_line",
+   "recent": 2,
+   "total": 7,
+   "variant": "A 지도"
+  },
+  {
+   "desc": "정류장 선택",
+   "event": "map_stop",
+   "recent": 2,
+   "total": 5,
+   "variant": "A 지도"
+  },
+  {
+   "desc": "지도 패널에서 링크 이동",
+   "event": "map_link",
+   "recent": 2,
+   "total": 3,
+   "variant": "A 지도"
+  },
+  {
+   "desc": "목록에서 링크 이동",
+   "event": "list_link",
+   "recent": 1,
+   "total": 5,
+   "variant": "B 목록"
+  }
+ ]
+}

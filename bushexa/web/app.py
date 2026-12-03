@@ -60,6 +60,16 @@ def create_app(config: AppConfig) -> Flask:
     # Stash the config object so blueprints/routes can retrieve it.
     app.config["BUSHEXA_CONFIG"] = config
 
+    # --- A/B 카운터 테이블 생성·JSON 이력 이관(멱등). 실패해도 기동은 계속한다 --------
+    # 기록·요약 경로가 "no such table" 때 같은 함수를 다시 부르므로 안전망이 있다.
+    try:
+        from bushexa.services import route_map_ab
+        route_map_ab.ensure_store(route_map_ab.db_path_for(config),
+                                  route_map_ab.default_path(config.data_dir),
+                                  get_now().date())
+    except Exception:  # noqa: BLE001 — 부가 기능이 기동을 막으면 안 된다
+        app.logger.exception("route_map_ab 저장소 준비 실패")
+
     # --- CSRF session token seeding (S5 groundwork) ---------------------
     # Writing to the session forces Flask to emit Set-Cookie on every first
     # response.  This also provides the token storage point for admin POST
