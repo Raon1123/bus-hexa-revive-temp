@@ -69,6 +69,16 @@ def test_extract_chars_uses_whole_text_for_non_python(tmp_path):
     assert {"안", "녕", "↗", " "} <= fs.extract_chars(p)
 
 
+def test_extract_chars_decodes_html_entities_in_templates(tmp_path):
+    """템플릿의 HTML 문자 참조(&#9888;, &amp;)는 글자 그대로가 아니라 풀린 실제 문자(경고 기호 U+26A0, &)로 수집한다."""
+    p = tmp_path / "t.html"
+    p.write_text("&#9888; &amp;", encoding="utf-8")
+    got = fs.extract_chars(p)
+    assert {chr(0x26A0), "&"} <= got
+    # 참조 표기 자체의 글자는 화면에 나오지 않으므로 모이면 안 된다.
+    assert not ({"#", ";", "9", "a", "m", "p"} & got)
+
+
 def test_extract_chars_drops_control_characters(tmp_path):
     """개행·탭 같은 제어 문자(범주 Cc)와 서로게이트는 버린다."""
     p = tmp_path / "t.txt"
@@ -226,3 +236,29 @@ def test_style_css_update_is_atomic(tmp_path, monkeypatch):
     monkeypatch.setattr("os.replace", real_replace)
     fs.write_style_css(mapping, css)
     assert "BushexaUI-Bold.deadbeef.woff2" in css.read_text(encoding="utf-8")
+
+
+def test_committed_woff2_names_have_no_ofl_reserved_names():
+    """커밋된 BushexaUI-*.woff2 의 name 표(ID 1·3·4·6·16·17)에는 원본 폰트의 예약 이름(Pretendard, Source, Inter, M PLUS 1)이 없고 ID 1 은 "Bushexa UI" 이다.
+
+    원본 폰트는 SIL OFL 의 예약 글꼴 이름(Reserved Font Name)을 가지므로, 서브셋 같은 수정본은 그 이름을 쓸 수 없다.
+    다시 생성할 때 이름 교체가 빠지면 이 테스트가 잡는다. fontTools(와 woff2 압축을 푸는 brotli)가 없으면 건너뛴다.
+    """
+    pytest.importorskip("brotli")
+    ttlib = pytest.importorskip("fontTools.ttLib")
+    files = sorted(FONT_DIR.glob("BushexaUI-*.woff2"))
+    assert len(files) == 3, files
+    reserved = ("Pretendard", "Source", "Inter", "M PLUS 1")
+    for path in files:
+        font = ttlib.TTFont(path)
+        try:
+            records = [r for r in font["name"].names if r.nameID in (1, 3, 4, 6, 16, 17)]
+            assert records, path.name
+            for rec in records:
+                text = rec.toUnicode()
+                for bad in reserved:
+                    assert bad not in text, f"{path.name} nameID {rec.nameID}: {text!r}"
+                if rec.nameID == 1:
+                    assert text == "Bushexa UI", f"{path.name}: {text!r}"
+        finally:
+            font.close()
