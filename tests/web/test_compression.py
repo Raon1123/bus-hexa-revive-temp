@@ -93,7 +93,7 @@ def test_static_css_js_gzip_within_limits(app, name, limit):
     """style.css·htmx.min.js 는 gzip 으로 압축되고 압축 바이트가 PERF-02 상한(이슈 §4-2: 9 KB, 17 KB) 이하다."""
     r = app.test_client().get(f"/static/{name}?v={_mtime(app, name)}", headers=GZ)
     assert r.headers["Content-Encoding"] == "gzip"
-    assert len(r.get_data()) <= limit, f"{name} 압축 {len(r.get_data())} B > 상한 {limit} B (PERF-02 §4-2)"
+    assert len(r.get_data()) <= limit, f"{name} 압축 {len(r.get_data())} B > 상한 {limit} B (PERF-02 합격 기준 2, 9 KB. style.css 를 바꾼 브랜치(PERF-04 등)와 합칠 때 다시 확인)"
 
 
 def test_svg_and_json_over_500b_gzip(app):
@@ -239,6 +239,26 @@ def test_range_206_not_compressed_and_content_range_matches(app):
     assert "Content-Encoding" not in r.headers
     assert len(r.get_data()) == 2000
     assert r.headers["Content-Range"].startswith("bytes 0-1999/")
+
+
+def test_range_206_has_vary_accept_encoding(app):
+    """압축하지 않는 206 응답에도 Vary: Accept-Encoding 이 붙는다."""
+    r = app.test_client().get("/static/style.css", headers={**GZ, "Range": "bytes=0-99"})
+    assert r.status_code == 206 and "Content-Encoding" not in r.headers
+    assert "Accept-Encoding" in r.headers["Vary"]
+
+
+def test_huge_numeric_v_revalidates_not_500(app):
+    """4,300자리를 넘는 숫자 v 로 요청해도 500 이 아니라 재검증 헤더(no-cache)가 나간다."""
+    r = app.test_client().get("/static/style.css?v=" + "9" * 5000, headers=GZ)
+    assert r.status_code == 200
+    assert "immutable" not in r.headers["Cache-Control"]
+    assert "no-cache" in r.headers["Cache-Control"]
+
+
+def test_compress_streams_explicit_true(app):
+    """COMPRESS_STREAMS 를 True 로 명시한다(flask-compress 기본값 변경에 정적 압축이 꺼지지 않게)."""
+    assert app.config["COMPRESS_STREAMS"] is True
 
 
 def test_compressed_200_does_not_advertise_accept_ranges(app):

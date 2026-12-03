@@ -231,7 +231,7 @@ def create_app(config: AppConfig) -> Flask:
             filename = (request.view_args or {}).get("filename", "")
             v = request.args.get("v", "")
             if (
-                (re.fullmatch(r"[0-9]+", v) and _static_file_version(filename) == int(v))
+                (v.isascii() and v.isdigit() and str(_static_file_version(filename)) == v)
                 or _HASHED_FONT_RE.search(filename)
             ):
                 response.headers["Cache-Control"] = _IMMUTABLE_CACHE
@@ -277,10 +277,12 @@ def create_app(config: AppConfig) -> Flask:
         COMPRESS_CACHE_KEY=None,
         COMPRESS_CACHE_BACKEND=None,
         COMPRESS_REGISTER=False,
+        COMPRESS_STREAMS=True,
     )
     compress = Compress(app)
 
-    # after_request 는 등록의 역순으로 실행된다. 이 훅은 가장 마지막에 등록하므로 가장 먼저 실행된다:
+    # after_request 는 등록의 역순으로 실행된다. 이 훅은 가장 마지막에 등록하므로 앱 수준 after_request 훅 가운데 가장 먼저 실행된다
+    # (블루프린트 훅과 after_this_request 는 그보다 먼저 실행된다):
     # 본문을 바꾸는 훅은 없고, _emit_server_timing 보다 앞이라 Server-Timing 에 압축 시간이 들어가며,
     # 이후 훅(_static_cache_headers·_persist_lang)이 압축된 응답의 헤더를 그대로 다룬다.
     @app.after_request
@@ -288,7 +290,9 @@ def create_app(config: AppConfig) -> Flask:
         if response.mimetype == "text/event-stream" or response.headers.get("X-Accel-Buffering") == "no":
             return response
         # 206 은 Content-Range 가 원본 바이트 기준이라 압축하면 본문과 어긋난다.
+        # 표현이 Accept-Encoding 에 따라 달라지므로 Vary 는 붙인다.
         if response.status_code == 206:
+            response.vary.add("Accept-Encoding")
             return response
         response = compress.after_request(response)
         # 압축된 표현은 바이트 범위 요청의 기준이 될 수 없으므로 Accept-Ranges 를 알리지 않는다.
