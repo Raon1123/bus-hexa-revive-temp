@@ -221,3 +221,22 @@ def test_clock_injection_not_datetime_now():
     assert "08:40" not in all_times, (
         "08:40 should not appear when clock says 09:00 — proves clock injection not datetime.now()"
     )
+
+
+def test_live_present_not_labeled_departure():
+    """실시간 행의 현재 위치 문구는 "출발"이 아니라 "운행 중"이어야 한다(시간표 "기점 출발 예정"과 구분).
+
+    513 덕하→삼남 방향 라이브 1건 + 시간표를 합성하면, 라이브 행은 "굴화 운행 중",
+    시간표 행은 "… 출발 예정"으로 서로 다른 문구·source를 가진다.
+    """
+    clock = make_clock(8, 30)
+    arrivals = [Arrival(route_id="196000421", present_stop="굴화", vehicle_no="B002", arrival_time=300)]
+    snapshot = get_board_data(
+        STOP_ID, clock, client=make_client(arrivals),
+        timetable_provider=make_timetable_provider(TIMETABLE_DATA),
+    )
+    live = [r for r in snapshot.rows if r.source == "live"]
+    assert live and all(r.present == "굴화 운행 중" for r in live)
+    assert all("출발" not in r.present for r in live)
+    timetable = [r for r in snapshot.rows if r.source == "timetable"]
+    assert timetable and all(r.present.endswith("출발 예정") for r in timetable)

@@ -249,6 +249,10 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
 
     # ── Board page ─────────────────────────────────────────────────────────
     "board.title":          {"ko": "UNIST 출발안내",      "en": "UNIST Departures"},
+    "board.src.live":       {"ko": "실시간",               "en": "Live"},
+    "board.src.timetable":  {"ko": "시간표",               "en": "Timetable"},
+    "board.cap.live":       {"ko": "UNIST 도착",           "en": "Arrives UNIST"},
+    "board.cap.timetable":  {"ko": "출발 시각",             "en": "Departs"},
     "board.page_title":     {"ko": "출발 게시판",          "en": "Departure Board"},
     "board.btn.table":      {"ko": "표",                 "en": "Table"},
     "board.btn.flap":       {"ko": "Split-flap",         "en": "Split-flap"},
