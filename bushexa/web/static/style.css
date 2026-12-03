@@ -742,6 +742,33 @@ span.c-route {
     .dboard.flap .is-flipping .fl-leaf { animation: none; visibility: hidden; }
 }
 
+/* 시각 칸 캡션: 실시간(UNIST 도착 예상) vs 시간표(기점 출발) 구분 */
+.dboard td.c-time[data-caption]::after {
+    content: attr(data-caption);
+    display: block;
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: 0;
+    color: #777;
+    white-space: nowrap;
+}
+.dboard.flap td.c-time[data-caption]::after { color: #9fb1c2; }
+/* 상태 칩: 실시간=초록, 시간표=회색 (색만으로 구분하지 않고 글자도 함께 표기) */
+.dboard .src-chip {
+    display: inline-block;
+    margin-right: 0.35em;
+    padding: 0.05em 0.45em;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.4;
+    vertical-align: middle;
+}
+.dboard td.src-live .src-chip      { background: #1b8a3a; color: #fff; }
+.dboard td.src-timetable .src-chip { background: #e3e6ea; color: #444; }
+.dboard.flap td.src-timetable .src-chip { background: #2a3544; color: #c7d4e1; }
+
 /* 좁은 화면: 현재위치 열 숨김 */
 @media (max-width: 560px) {
     .dboard .c-present { display: none; }
@@ -816,6 +843,15 @@ span.c-route {
     /* expanded(is-open): 주 행의 c-dest + 인접 via-row 표시 */
     .dboard .dboard-row.is-open td.c-dest { display: table-cell; }
     .dboard .dboard-row.is-open + .dboard-via-row { display: table-row; }
+
+    /* 접힌 행: 숨겨진 행선 칸 자리(3번째 열)에 상태 칩 + 현재 위치를 보여 준다.
+       펼치면(is-open) 행선이 그 자리를 쓰므로 숨긴다. 실시간/시간표를 모바일에서도 구분하기 위함. */
+    .dboard td.c-present,
+    .dboard thead th.c-present { display: table-cell; }
+    .dboard td.c-present { line-height: 1.3; }
+    .dboard td.c-present .present-text { display: block; margin-top: 0.15rem; }
+    .dboard .dboard-row.is-open td.c-present { display: none; }
+    .dboard td.c-time[data-caption]::after { font-size: 0.64rem; }
 
     /* 노선 셀 — 탭 가능 표시(커서 + 케브론 힌트는 JS가 추가) */
     .dboard td.c-route-cell {
