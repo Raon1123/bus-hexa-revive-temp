@@ -38,3 +38,22 @@ def test_exception_in_block_still_closes():
             raise ValueError("boom")
     with pytest.raises(sqlite3.ProgrammingError):
         conn.execute("SELECT 1")  # 예외 경로에서도 닫혔다
+
+
+def test_non_owning_repo_leaves_connection_open():
+    """owns_conn=False 로 연 BusLogRepo 는 with 블록이 끝나도 공유 연결을 닫지 않는지 검증한다 (PERF-05)."""
+    conn = create_connection("sqlite:///:memory:")
+    create_schema(conn)
+    with BusLogRepo(conn, owns_conn=False) as r:
+        assert r.count() == 0
+    assert conn.execute("SELECT 1").fetchone() == (1,)
+
+
+def test_non_owning_repo_exception_leaves_connection_open():
+    """owns_conn=False 일 때 블록 안 예외도 삼키지 않고 전파하며 공유 연결은 열어 두는지 검증한다."""
+    conn = create_connection("sqlite:///:memory:")
+    create_schema(conn)
+    with pytest.raises(ValueError):
+        with BusLogRepo(conn, owns_conn=False):
+            raise ValueError("boom")
+    assert conn.execute("SELECT 1").fetchone() == (1,)

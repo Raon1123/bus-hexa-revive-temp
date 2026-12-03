@@ -53,7 +53,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `time_utils.py` | `KST`, `Clock`/`KSTClock`, `get_weekday`(0 평일·1 토·2 일/공휴일) |
 | `logging_setup.py` | KST 포매터 + 역할별 로테이팅 로그 |
 | `api_clients/` | 외부 API 어댑터 — `_http`, `ulsan_bis`, `tago`, `holiday`, `composite_location`, `cached_arrival`, `errors` |
-| `db/` | `connection`(SQLite WAL·busy_timeout 5000), `schema`, `repo`(`BusLogRepo`), `repo_arrival` |
+| `db/` | `connection`(SQLite WAL·busy_timeout 5000), `schema`, `repo`(`BusLogRepo` — day 필터는 `idx >= 'YYYYMMDD_' AND idx < 'YYYYMMDD`'` 범위식이라 `(route_id, idx)` 인덱스를 탄다. LIKE 는 대소문자 비구분이라 못 탐), `repo_arrival` |
 | `crawler/` | `daemon`, `recorder`, `state`, `arrival_poller`, `cache_refresh`, `timetable_crawl`, `parsers` |
 | `data/` | `constants.py`(정적 노선·정류장 메타), `timetable.py`(시간표 로드·검증·캐시) |
 | `domain/` | **순수 뷰모델 빌더** — board, busno, stops, running, unist_board, unist_timetable, busan, seoul, rail_board(발차 안내판·정차역 띠), rail_match(동해선 시각 매칭). client·clock 주입 |
@@ -122,7 +122,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 
 ### 5.1 캐시
 
-- **read 연결 캐시** — `services/board_support.py` 의 `_READ_CONN_CACHE`(URL 키, `SELECT 1` 생존 확인, 첫 연결 시 `create_schema`). 테스트는 autouse 픽스처로 매번 `_reset_read_connections()`([PM-010](../refactor/postmortems/PM-010-read-connection-cache-cold-start-and-test-leak.md)).
+- **read 연결 캐시** — `services/board_support.py` 의 `_READ_CONN_CACHE`(URL 키, `SELECT 1` 생존 확인, 첫 연결 시 `create_schema`). `/running` 도 같은 캐시 연결을 쓰며, 공유 연결이라 `BusLogRepo(conn, owns_conn=False)` 로 넘겨 close 하지 않는다. 테스트는 autouse 픽스처로 매번 `_reset_read_connections()`([PM-010](../refactor/postmortems/PM-010-read-connection-cache-cold-start-and-test-leak.md)).
 - **시간표 캐시** — `data/timetable.py`, (mtime_ns, size) 서명, 원자 교체 시 자동 무효화. 복사본(list)을 반환하므로 호출자가 변형해도 안전.
 - **stop_cache** — 정류장 화면용 in-memory 10s TTL.
 - **CompositeLocationClient 도착정보 캐시** — 8s, 단일 락(TAGO 동시 장애 시 울산 fallback 쇄도 방지).
