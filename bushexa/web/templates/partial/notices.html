@@ -5,7 +5,7 @@
 {% if notice_poll_surface %}
 <div id="notice-region"
      hx-get="{{ url_for('notices.notices_partial', surface=notice_poll_surface, lang=lang) }}"
-     hx-trigger="every 60s"
+     hx-trigger="every 60s [document.visibilityState==='visible'], visibilitychange[document.visibilityState==='visible'] from:document"
      hx-swap="outerHTML">
 {% endif %}
 {% if notices %}

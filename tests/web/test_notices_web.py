@@ -180,10 +180,13 @@ def test_lite_renders_notice_as_plain_text(app):
 @freeze_time("2026-10-02T12:00:00+09:00")
 @pytest.mark.parametrize("url, surface", [("/board", "board"), ("/unist", "unist"), ("/stops", "stops")])
 def test_htmx_pages_poll_notice_region(app, url, surface):
-    """표만 부분 갱신하는 화면은 공지 영역을 따로 60초마다 다시 불러온다."""
+    """표만 부분 갱신하는 화면은 공지 영역을 따로 60초마다, 탭이 보일 때만 다시 불러온다."""
     html = _html(app.test_client(), url)
     assert f'hx-get="/partial/notices?surface={surface}&amp;lang=ko"' in html
-    assert 'hx-trigger="every 60s"' in html
+    assert (
+        'hx-trigger="every 60s [document.visibilityState===\'visible\'], '
+        'visibilitychange[document.visibilityState===\'visible\'] from:document"'
+    ) in html
 
 
 @freeze_time("2026-10-02T12:00:00+09:00")
