@@ -75,7 +75,7 @@ audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 - `main` 최대 폭 900px. 간격 변수는 없다(하드코딩 px).
 - 브레이크포인트: **720px** 사이드바 → off-canvas(CSS 체크박스 `#nav-toggle`), **640px** 카드 1열, **560px** `.c-present` 열 숨김, **480px** 보드 모바일 아코디언·44px 터치 타깃(`js/boardmobile.js` 의 `MOBILE_BP=480` 과 동기화), **360px** 추가 축소.
 - 다크 모드 없음. 유일한 어두운 면은 opt-in Split-flap 보드(`.dboard.flap`, `#0b0f14` 배경·`#ffb000` 글자).
-- Split-flap 모듈(`js/splitflap.js`)은 실물 솔라리 보드를 흉내 낸다: 반쪽 4겹(고정 위·아래면 + 떨어지는 윗날·내려앉는 아랫날), 고정 순서 드럼을 **앞으로만** 한 장씩 등속으로 넘김(시각 `[공백,0–9]`, 노선·행선은 보드에 나온 값 정렬). 모듈 패딩은 `--fpad`, 넘김 속도는 `--flip`(JS 가 모듈마다 ±12% 편차로 지정). 노선색은 반쪽마다 `--route` 를 따로 받으므로 배경을 `--face-*` 변수로 넘기지 말고 반쪽에 직접 쓴다. 15초 갱신이 플립 도중에 오면 `shown`(지금 보이는 날) 에서 새 값까지 이어 넘긴다. **출처:** 동작 모델은 [rainygirl/renkuos-rdeparture](https://github.com/rainygirl/renkuos-rdeparture)(MIT)를 참고했다(코드는 가져오지 않음). 출처는 `splitflap.js` 머리 주석, `board.credit`(Split-flap 모드의 /board 하단), README 에 표기한다.
+- Split-flap 모듈(`js/splitflap.js`)은 실물 솔라리 보드를 흉내 낸다: 반쪽 4겹(고정 위·아래면 + 떨어지는 윗날·내려앉는 아랫날), 고정 순서 드럼을 **앞으로만** 한 장씩 등속으로 넘김(시각 `[공백,0–9]`, 노선은 보드에 나온 값 정렬·통째 1모듈). 행선은 글자 칸 모듈이며 칸마다 같은 문자 계열 드럼(한글=보드에 나온 음절, 영문 A–Z·a–z, 숫자, 기타)을 넘기고 계열이 다르면 빈 날을 거친다. 칸 수는 보드의 가장 긴 행선으로 고정(`destCols`, 단조 증가)해 모든 행이 같은 칸 수를 쓴다. 모듈 패딩은 `--fpad`, 넘김 속도는 `--flip`(JS 가 모듈마다 ±12% 편차로 지정). 노선색은 반쪽마다 `--route` 를 따로 받으므로 배경을 `--face-*` 변수로 넘기지 말고 반쪽에 직접 쓴다. 15초 갱신이 플립 도중에 오면 `shown`(지금 보이는 날) 에서 새 값까지 이어 넘긴다. **출처:** 동작 모델은 [rainygirl/renkuos-rdeparture](https://github.com/rainygirl/renkuos-rdeparture)(MIT)를 참고했다(코드는 가져오지 않음). 출처는 `splitflap.js` 머리 주석, `board.credit`(Split-flap 모드의 /board 하단), README 에 표기한다.
 
 ## 4. 컴포넌트 (모두 `style.css`, 별도 표기 제외)
 

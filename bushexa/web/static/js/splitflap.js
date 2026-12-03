@@ -9,6 +9,10 @@
  *     · 드럼은 순서가 고정된 날개 묶음이다. 목표값까지 '앞으로만' 한 장씩 넘긴다
  *       (무작위로 건너뛰지 않는다). 시각 숫자 = [공백,0–9], 노선·행선 = 보드에 나온 값을
  *       정렬한 목록(맨 앞은 빈 날). 11:49 → 11:50 이면 해당 자리만 필요한 만큼 넘어간다.
+ *     · 행선은 글자 칸 단위다(노선은 통째 1개 유지). 칸마다 같은 문자 계열(한글/영문/숫자/기타)의
+ *       드럼을 앞으로 넘긴다: 한글 칸은 보드에 나온 한글 음절만, 영문 칸은 A–Z·a–z 만 거친다.
+ *       계열이 다르면 빈 날을 거쳐 새 계열 드럼으로 간다. 칸 수는 보드의 가장 긴 행선에 맞춰
+ *       고정하고(남는 칸은 빈 날), 모든 행이 같은 칸 수를 쓴다.
  *     · 모터는 등속이다(감속 연출 없음). 모듈마다 속도가 조금씩 달라서, 먼 값으로 가는
  *       모듈일수록 늦게 멈추고 전체가 제각각 멈춘다.
  * - 플립 시점:
@@ -36,7 +40,8 @@
   var SPEED_JITTER = 0.12;  // 모듈별 모터 속도 편차(±12%)
   var ROW_STAGGER = 55;     // 행(위→아래) 시작 시차(ms)
   var START_JITTER = 70;    // 모듈별 시작 편차(0~ms)
-  var MAX_WORD_FLIPS = 14;  // 노선·행선 드럼이 길 때 넘기는 최대 장수(끝부분만)
+  var MAX_WORD_FLIPS = 14;  // 노선 드럼이 길 때 넘기는 최대 장수(끝부분만)
+  var MAX_CHAR_FLIPS = 7;   // 행선 글자 칸이 넘기는 최대 장수(끝부분만)
   var BLANK = " ";
   var DIGIT_DRUM = [BLANK, "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
   var BLANK_ROUTE_COLOR = "#252c34";
@@ -44,8 +49,12 @@
   var timers = [];          // 진행 중 setTimeout 핸들(패스마다 취소)
   // 드럼은 페이지 수명 동안 누적(갱신 사이에 사라진 값도 날개로 남는다 — 실물 드럼처럼).
   var seen = { route: [], dest: [] };
+  var seenChars = { hangul: [], other: [] };   // 행선에 나온 글자(계열별) — 드럼 재료
+  var destCols = 0;                            // 행선 칸 수(페이지 수명 동안 단조 증가 → 너비 안 흔들림)
   var routeColor = Object.create(null);
-  var drums = { route: [BLANK], dest: [BLANK] };
+  var drums = { route: [BLANK] };
+  var LATIN_DRUM = [BLANK].concat("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz".split(""));
+  var charDrums = { hangul: [BLANK], other: [BLANK] };
 
   function currentMode() {
     return localStorage.getItem("boardDisplay") || "table";
@@ -88,7 +97,7 @@
   /* 보드에 실제 존재하는 값으로 노선·행선 드럼을 만든다(하드코딩 없음).
      정렬해서 순서를 고정하고 맨 앞에 빈 날을 둔다. 노선색은 route-NNN 클래스의 --route. */
   function collectDrums() {
-    ["route", "dest"].forEach(function (field) {
+    ["route"].forEach(function (field) {
       document.querySelectorAll("#board-table .dboard [data-field='" + field + "']").forEach(function (c) {
         var v = origValue(c);
         if (!v) return;
@@ -102,8 +111,48 @@
     var routes = seen.route.slice().sort(function (a, b) {
       return (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0) || a.localeCompare(b);
     });
-    var dests = seen.dest.slice().sort(function (a, b) { return a.localeCompare(b, "ko"); });
-    drums = { route: [BLANK].concat(routes), dest: [BLANK].concat(dests) };
+    drums = { route: [BLANK].concat(routes) };
+
+    document.querySelectorAll("#board-table .dboard [data-field='dest']").forEach(function (c) {
+      var chars = Array.from(origValue(c));
+      destCols = Math.max(destCols, chars.length);
+      chars.forEach(function (ch) {
+        var s = scriptOf(ch);
+        if ((s === "hangul" || s === "other") && seenChars[s].indexOf(ch) === -1) seenChars[s].push(ch);
+      });
+    });
+    ["hangul", "other"].forEach(function (s) {
+      charDrums[s] = [BLANK].concat(seenChars[s].slice().sort());
+    });
+  }
+
+  /* 글자의 문자 계열. 공백은 빈 날(BLANK). */
+  function scriptOf(ch) {
+    if (ch === BLANK) return "blank";
+    if (/[0-9]/.test(ch)) return "digit";
+    if (/[A-Za-z]/.test(ch)) return "latin";
+    if (/[가-힣ㄱ-ㅣ]/.test(ch)) return "hangul";
+    return "other";
+  }
+
+  function drumFor(ch) {
+    var s = scriptOf(ch);
+    return s === "digit" ? DIGIT_DRUM : s === "latin" ? LATIN_DRUM : s === "hangul" ? charDrums.hangul
+      : s === "other" ? charDrums.other : [BLANK];
+  }
+
+  /* 행선 글자 칸: from → to. 같은 계열 드럼은 앞으로만, 계열이 다르면 빈 날을 거쳐 간다.
+     (참고 구현도 중간 글자를 같은 문자 계열에서 고른다.) */
+  function charSeq(from, to) {
+    if (from === to) return [];
+    var drum = to === BLANK ? drumFor(from) : drumFor(to);
+    var seq;
+    if (from === BLANK || drum.indexOf(from) !== -1) {
+      seq = flipSeq(drum, from, to, MAX_CHAR_FLIPS);
+    } else {
+      seq = [BLANK].concat(flipSeq(drum, BLANK, to, MAX_CHAR_FLIPS - 1));
+    }
+    return seq.length ? seq : [to];
   }
 
   /* from → to 로 드럼을 앞으로만 돌릴 때 차례로 보이는 값들(마지막 === to).
@@ -231,8 +280,22 @@
         rec[idx] = from;
         run(m, from, flipSeq(DIGIT_DRUM, from, ch), field, delay(), rec, idx);
       });
+    } else if (field === "dest") {
+      // 행선: 글자 칸마다 같은 문자 계열 드럼을 앞으로 넘긴다. 칸 수는 보드 전체 최대치로 고정.
+      var dch = Array.from(val);
+      var pch = prev === null ? null : Array.from(prev);
+      var slots = Math.max(destCols, dch.length, pch ? pch.length : 0);
+      var recd = shown[key] = [];
+      for (var k = 0; k < slots; k++) {
+        var to = dch[k] === undefined || dch[k] === " " ? BLANK : dch[k];
+        var from2 = pch === null ? to : (pch[k] === undefined ? BLANK : pch[k]);
+        var md = makeModule(to, from2, field);
+        cell.appendChild(md);
+        recd[k] = from2;
+        run(md, from2, charSeq(from2, to), field, delay(), recd, k);
+      }
     } else {
-      // 노선·행선: 통째 날개 1개. 정렬된 드럼을 앞으로 넘겨 목표에 안착
+      // 노선: 통째 날개 1개. 정렬된 드럼을 앞으로 넘겨 목표에 안착
       var start = prev === null ? val : prev;
       var drum = drums[field] || [BLANK, val];
       if (drum.indexOf(start) === -1) start = BLANK;
@@ -268,8 +331,8 @@
         if (!still) {
           if (reveal) prev = BLANK;
           else if (shown[key] !== undefined) {
-            var seen_ = shown[key].join("");  // 지금 보이는 값(플립 도중이면 중간 글자)
-            if (seen_ !== val) prev = seen_;
+            var seen_ = shown[key].join("").replace(/ +$/, "");  // 지금 보이는 값(플립 도중이면 중간 글자)
+            if (seen_ !== val) prev = shown[key].join("");
           }
         }
         renderModules(cell, prev, slot * ROW_STAGGER, key);

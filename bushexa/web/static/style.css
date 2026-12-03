@@ -708,17 +708,16 @@ span.c-route {
     88%  { transform: rotateX(9deg); }     /* 멈춤쇠에 부딪혀 살짝 튕김 */
     100% { transform: rotateX(0deg); }
 }
-/* 행선 통째 모듈: 칸(열) 전체 폭으로 고정 → 모든 행 동일 너비.
-   드럼을 넘기는 중 다른 행선이 나와도 모듈 크기는 목표값(.fl-size) 기준으로 흔들리지 않는다. */
+/* 행선 = 글자 칸 모듈(칸 수는 보드 최대 행선에 고정, 남는 칸은 빈 날). 칸 폭은 목표 글자(.fl-size)
+   기준이라 같은 계열 드럼을 넘기는 중에도 흔들리지 않는다. 칸 사이 간격은 margin 으로만 둔다. */
 .dboard.flap .c-dest .flap-char {
-    --fpad: 0.14em 0.45em;
-    perspective: 24em;
-    white-space: normal;
-    width: 100%;
-    max-width: 100%;
-    box-sizing: border-box;
+    --fpad: 0.14em 0.12em;
+    perspective: 8em;
+    min-width: 0.9em;
+    margin: 1px;
     line-height: 1.25;
 }
+.dboard.flap .c-dest { line-height: 1.1; }
 .dboard.flap .c-time .flap-char { font-weight: 700; font-variant-numeric: tabular-nums; }
 /* 노선 모듈 날개 = 노선색. 반쪽마다 --route 를 따로 받는다(splitflap.js) —
    넘기는 중 윗면은 다음 노선색, 아랫면은 현재 노선색. */
