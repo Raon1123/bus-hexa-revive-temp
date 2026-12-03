@@ -12,11 +12,14 @@ create_app(config) -> Flask
 from __future__ import annotations
 
 import hmac
+import os
+import re
 import secrets
 import time
 from pathlib import Path
 
 from flask import Flask, g, redirect, request, session, url_for
+from werkzeug.security import safe_join
 
 from bushexa.config import AppConfig
 from bushexa.logging_setup import setup_logging
@@ -26,6 +29,10 @@ from bushexa.time_utils import get_now
 from bushexa.web.timing import record, server_timing_header
 
 _HERE = Path(__file__).parent
+
+# PERF-03: 내용 해시가 파일명에 든 폰트(<이름>.<해시 8자리>.woff2)는 URL 이 곧 버전이다.
+_HASHED_FONT_RE = re.compile(r"\.[0-9a-f]{8}\.woff2$")
+_IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
 
 
 def create_app(config: AppConfig) -> Flask:
@@ -67,6 +74,9 @@ def create_app(config: AppConfig) -> Flask:
     # GET-only, and CSRF is for state-changing admin POSTs only.
     @app.before_request
     def _seed_csrf_token() -> None:
+        # 정적 요청은 session 을 읽기만 해도 Flask 가 Vary: Cookie 를 붙이므로 먼저 건너뛴다(PERF-03).
+        if request.endpoint == "static":
+            return
         if "csrf_token" not in session:
             session["csrf_token"] = secrets.token_urlsafe(32)
 
@@ -172,6 +182,9 @@ def create_app(config: AppConfig) -> Flask:
     # This is done in after_request so we always return a response object.
     @app.after_request
     def _persist_lang(response):
+        # 정적 응답에는 lang 쿠키·Vary 를 붙이지 않는다(PERF-03).
+        if request.endpoint == "static":
+            return response
         q = request.args.get("lang", "")
         if q in SUPPORTED_LANGS:
             response.set_cookie(
@@ -183,6 +196,30 @@ def create_app(config: AppConfig) -> Flask:
         # 같은 URL이 쿠키·Accept-Language에 따라 다른 언어로 렌더되므로 캐시 키에 포함시킨다.
         response.vary.add("Cookie")
         response.vary.add("Accept-Language")
+        return response
+
+    # --- 정적 URL 버전(PERF-03) --------------------------------------
+    # url_for('static') 에 파일 mtime 정수를 v 로 붙인다. 요청마다 os.stat — 메모리 캐시 금지
+    # (규칙 4, 운영은 bind-mount 라 파일이 재시작 없이 바뀐다).
+    @app.url_defaults
+    def _version_static_urls(endpoint, values) -> None:
+        if endpoint != "static" or "v" in values or "filename" not in values:
+            return
+        path = safe_join(app.static_folder, str(values["filename"]))
+        if path is None:
+            return
+        try:
+            values["v"] = int(os.stat(path).st_mtime)
+        except OSError:
+            return
+
+    # v 가 숫자이거나 해시 폰트명인 정적 200/304 응답만 immutable 1년. 그 밖은 Werkzeug 기본(no-cache+ETag).
+    @app.after_request
+    def _static_cache_headers(response):
+        if request.endpoint == "static" and response.status_code in (200, 304):
+            filename = (request.view_args or {}).get("filename", "")
+            if re.fullmatch(r"[0-9]+", request.args.get("v", "")) or _HASHED_FONT_RE.search(filename):
+                response.headers["Cache-Control"] = _IMMUTABLE_CACHE
         return response
 
     # --- Server-Timing 응답 헤더 (perf 진단) ----------------------------

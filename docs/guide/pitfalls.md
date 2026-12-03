@@ -129,4 +129,7 @@ audience: 이 저장소에서 코드를 고치는 모든 사람·AI 세션 — �
 | HTMX `outerHTML` swap 을 쓰면 응답 조각이 hx 속성을 다시 포함해야 한다 | `/unist` 자동 갱신이 첫 교체 후 멈춘다(미해결) | ui-design §7 |
 | 새 공개 문구는 `t()` 로, ko·en 둘 다 넣는다 | 누락 키는 키 문자열이 그대로 화면에 나온다 | ui-design §5 |
 | 변경이력은 `data/changelog.json`(라이브)을 고친다. `static/data/changelog.json` 은 시드 | 시드는 2025-08 이후 갱신되지 않는다 | architecture §4.2 |
+| 정적 URL 은 템플릿에서 `url_for('static', ...)` 로만 만든다 | 하드코딩하거나 CSS 상대 경로로 부르면 `v` 가 없어 매 방문 재검증된다(해시 파일명 폰트만 예외) | architecture §3 |
+| 정적 요청 경로에서 `session` 을 읽지 않는다 | 읽기만 해도 `Vary: Cookie`, 쓰면 `Set-Cookie` 가 붙는다 | PERF-03 |
+| 정적 버전(mtime)을 메모리에 캐시하지 않는다 | 규칙 4, 운영은 bind-mount 라 파일이 재시작 없이 바뀐다 | PERF-03 |
 | 외부 CDN 을 추가하지 않는다. 벤더링한다 | 오프라인·저사양 환경, `/lite` 원칙 | ui-design §1 |

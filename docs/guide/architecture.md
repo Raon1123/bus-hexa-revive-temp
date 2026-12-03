@@ -58,7 +58,13 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `data/` | `constants.py`(정적 노선·정류장 메타), `timetable.py`(시간표 로드·검증·캐시) |
 | `domain/` | **순수 뷰모델 빌더** — board, busno, stops, running, unist_board, unist_timetable, busan, seoul, rail_board(발차 안내판·정차역 띠), rail_match(동해선 시각 매칭). client·clock 주입 |
 | `services/` | 파일 기반 스토어·에디터 — board_support, holiday_*, special_timetable, via_editor, changelog_editor, crawl_settings, audit_log, auth, backup, recrawl_job, *_status, log_reader, stop_cache, timetable_editor, route_map_ab(노선도 A/B 카운터) |
-| `web/` | Flask 팩토리(`app.py`: CSRF·i18n·Server-Timing), `routes/`, `templates/`, `static/`, `i18n.py`, `route_diagram.py`(노선도 SVG·노선 경로 데이터), `route_lines.py`(노선별 목록 뷰모델) |
+| `web/` | Flask 팩토리(`app.py`: CSRF·i18n·Server-Timing·정적 캐시), `routes/`, `templates/`, `static/`, `i18n.py`, `route_diagram.py`(노선도 SVG·노선 경로 데이터), `route_lines.py`(노선별 목록 뷰모델) |
+
+**정적 파일 캐시 (PERF-03, `web/app.py`)**
+
+- `@app.url_defaults` `_version_static_urls`: `url_for('static', ...)` 에 요청마다 `os.stat` 한 mtime 정수를 `?v=` 로 붙인다(없는 파일·경로 이탈은 생략, 메모리 캐시 없음).
+- `@app.after_request` `_static_cache_headers`: 200/304 이고 `v` 가 숫자이거나 파일명이 `\.[0-9a-f]{8}\.woff2$`(`<이름>.<내용 해시 8자리>.woff2`, PERF-04 와의 약속)면 `Cache-Control: public, max-age=31536000, immutable`. 그 밖은 Werkzeug 기본 no-cache+ETag, 404 는 건드리지 않는다.
+- 정적 요청(`request.endpoint == "static"`)은 `_seed_csrf_token`·`_persist_lang` 을 건너뛰어 Set-Cookie·Vary 가 붙지 않는다.
 
 **의존 규칙 (grep 으로 확인됨, 깨지 말 것)**
 
