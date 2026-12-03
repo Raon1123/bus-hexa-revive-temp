@@ -185,3 +185,95 @@ def test_missing_static_404_not_long_cached(app):
     r = app.test_client().get("/static/nope.css?v=1")
     assert r.status_code == 404
     assert "immutable" not in r.headers.get("Cache-Control", "")
+
+
+# --- PERF-02 §0: 캐시 보강 (v == 현재 mtime, Set-Cookie 있으면 immutable 금지) ---
+
+def test_static_immutable_when_v_equals_current_mtime(app):
+    """v 가 현재 파일 mtime 과 같으면 immutable 1년 캐시다."""
+    r = app.test_client().get(f"/static/style.css?v={_mtime(app, 'style.css')}")
+    assert r.headers["Cache-Control"] == IMMUTABLE
+
+
+def test_static_stale_numeric_v_revalidates(app):
+    """현재 mtime 보다 오래된 숫자 v 는 immutable 이 아니라 재검증한다."""
+    r = app.test_client().get(f"/static/style.css?v={_mtime(app, 'style.css') - 1}")
+    assert "immutable" not in r.headers["Cache-Control"]
+    assert "no-cache" in r.headers["Cache-Control"]
+
+
+def test_static_arbitrary_numeric_v_revalidates(app):
+    """임의의 숫자 v(=1) 로 요청해도 새 내용이 1년 캐시되지 않는다."""
+    r = app.test_client().get("/static/style.css?v=1")
+    assert "immutable" not in r.headers["Cache-Control"]
+    assert "no-cache" in r.headers["Cache-Control"]
+
+
+def test_static_non_numeric_v_revalidates_regression(app):
+    """PERF-03 회귀: 숫자가 아닌 v 는 재검증이다."""
+    r = app.test_client().get("/static/style.css?v=12ab")
+    assert "immutable" not in r.headers["Cache-Control"]
+
+
+def test_static_v_tracks_file_change(tmp_static_app):
+    """파일 mtime 이 바뀌면 옛 v 는 재검증, 새 v 는 immutable 이다(요청마다 os.stat)."""
+    app, root = tmp_static_app
+    f = root / "a.css"
+    f.write_text("a{}")
+    c = app.test_client()
+    old = int(os.stat(f).st_mtime)
+    assert c.get(f"/static/a.css?v={old}").headers["Cache-Control"] == IMMUTABLE
+    new = old + 10
+    os.utime(f, (new, new))
+    assert "immutable" not in c.get(f"/static/a.css?v={old}").headers["Cache-Control"]
+    assert c.get(f"/static/a.css?v={new}").headers["Cache-Control"] == IMMUTABLE
+
+
+def test_template_static_url_version_matches_header_check(app):
+    """렌더된 HTML 의 ?v= 값으로 요청하면 immutable 이 붙는다."""
+    c = app.test_client()
+    html = c.get("/board").get_data(as_text=True)
+    urls = re.findall(r'(?:href|src)="(/static/[^"?]+\?v=\d+)"', html)
+    assert urls
+    for u in urls:
+        assert c.get(u).headers["Cache-Control"] == IMMUTABLE, u
+
+
+def test_static_no_immutable_when_hook_sets_cookie(app):
+    """앞선 훅이 Set-Cookie 를 붙인 정적 응답에는 public·immutable 을 붙이지 않는다."""
+    from flask import after_this_request
+
+    @app.before_request
+    def _cookie():
+        @after_this_request
+        def _set(resp):
+            resp.set_cookie("x", "1")
+            return resp
+
+    r = app.test_client().get(f"/static/style.css?v={_mtime(app, 'style.css')}")
+    cc = r.headers["Cache-Control"]
+    assert r.headers.getlist("Set-Cookie")
+    assert "public" not in cc and "immutable" not in cc
+
+
+def test_static_no_immutable_when_permanent_session_cookie(app):
+    """영구 세션 쿠키(save_session 이 붙임)가 나가는 정적 응답에도 immutable 이 없다."""
+    from flask import request, session
+
+    @app.before_request
+    def _perm():
+        if request.endpoint == "static":
+            session.permanent = True
+            session["k"] = "v"
+
+    r = app.test_client().get(f"/static/style.css?v={_mtime(app, 'style.css')}")
+    cc = r.headers["Cache-Control"]
+    assert any(c.startswith("session=") for c in r.headers.getlist("Set-Cookie"))
+    assert "public" not in cc and "immutable" not in cc
+
+
+def test_static_versioned_response_has_no_vary_cookie(app):
+    """정상 정적 응답에는 Vary: Cookie 가 생기지 않는다(회귀 방지)."""
+    r = app.test_client().get(f"/static/style.css?v={_mtime(app, 'style.css')}")
+    assert "Cookie" not in r.headers.get("Vary", "")
+    assert r.headers["Cache-Control"] == IMMUTABLE
