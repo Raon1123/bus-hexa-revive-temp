@@ -25,7 +25,8 @@
         {% for row in snapshot.rows %}
         <tr class="dboard-row{% if row.rank == 'FIRST' %} is-first{% elif row.rank == 'SECOND' %} is-second{% endif %}"
             data-key="{{ row.bus_number }}|{{ row.terminal }}">
-            <td class="c-time" data-flap data-field="time">{{ row.arrival_time }}</td>
+            {# data-caption: 시각 칸의 의미(실시간=UNIST 도착 예상, 시간표=기점 출발)를 ::after로 표기. attribute라 splitflap 텍스트 읽기를 오염시키지 않는다. #}
+            <td class="c-time" data-flap data-field="time" data-caption="{{ t('board.cap.' ~ row.source) }}">{{ row.arrival_time }}</td>
             {# 노선: 표 모드=색 배지, Split-flap 모드=노선색 플립 타일(splitflap.js) #}
             {# data-dir: 좁은 화면 접힘 상태에서 노선 배지 아래에 방면 축약(삼남/덕하 등)을 ::after로 노출.
                attribute라 splitflap의 textContent/innerHTML 읽기를 오염시키지 않는다(노선 드럼=배지값 유지). #}
@@ -33,7 +34,8 @@
                 {% if row.short_terminal %}data-dir="{{ row.short_terminal }}"{% endif %}
                 role="button" tabindex="0" aria-expanded="false" aria-label="행선 및 경유 열기"><span class="c-route route-{{ row.bus_number }}">{{ row.bus_number }}</span></td>
             <td class="c-dest" data-flap data-field="dest">{{ row.terminal or '—' }}</td>
-            <td class="c-present">{{ row.present }}</td>
+            {# 모바일(≤480px)은 접힌 행의 빈 폭에 이 칸을 노출한다. 칩으로 실시간/시간표를 구분. #}
+            <td class="c-present src-{{ row.source }}"><span class="src-chip">{{ t('board.src.' ~ row.source) }}</span><span class="present-text">{{ row.present }}</span></td>
         </tr>
         {# 두 번째 줄: FIRST → '시각' 칸 아래, SECOND → '노선' 칸 아래. 경유 라벨("경유" 텍스트) 제거, via_string 본문은 유지. #}
         <tr class="dboard-via-row" data-key="{{ row.bus_number }}|{{ row.terminal }}|via">

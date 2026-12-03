@@ -201,7 +201,7 @@ def _build_live_rows(
         rows.append(BoardRow(
             arrival_time=arrival_time_str,
             bus_number=busno,
-            present=f"{arrival.present_stop} 출발",
+            present=f"{arrival.present_stop} 운행 중",  # "출발"은 시간표(기점 출발 예정)와 혼동돼 쓰지 않는다
             via_string=via_str,
             source="live",
             arrival_minutes=arrival_mins,
