@@ -1,22 +1,22 @@
 /* bushexa — base styles (P4 W1) */
 
 /* ── 웹폰트 (self-host, CDN 의존 없음) ──────────────────────────────
-   일반 UI/표 = Pretendard, 전광판(.dboard) = 서울남산체. 굴림 탈피용.
+   일반 UI/표 = Bushexa UI(Pretendard 서브셋, OFL 예약 이름 때문에 개명), 전광판(.dboard) = 서울남산체. 굴림 탈피용.
    파일: static/vendor/fonts/*.woff2 (style.css 기준 상대경로) */
 @font-face {
-    font-family: "Pretendard";
+    font-family: "Bushexa UI";
     font-weight: 400; font-style: normal; font-display: swap;
-    src: url("vendor/fonts/Pretendard-Regular.woff2") format("woff2");
+    src: url("vendor/fonts/BushexaUI-Regular.17bdd848.woff2") format("woff2");
 }
 @font-face {
-    font-family: "Pretendard";
+    font-family: "Bushexa UI";
     font-weight: 600; font-style: normal; font-display: swap;
-    src: url("vendor/fonts/Pretendard-SemiBold.woff2") format("woff2");
+    src: url("vendor/fonts/BushexaUI-SemiBold.741c5b25.woff2") format("woff2");
 }
 @font-face {
-    font-family: "Pretendard";
+    font-family: "Bushexa UI";
     font-weight: 700; font-style: normal; font-display: swap;
-    src: url("vendor/fonts/Pretendard-Bold.woff2") format("woff2");
+    src: url("vendor/fonts/BushexaUI-Bold.b82c075e.woff2") format("woff2");
 }
 @font-face {
     font-family: "Seoul Namsan";
@@ -34,11 +34,11 @@
     src: url("vendor/fonts/SeoulNamsan-Bold.woff2") format("woff2");
 }
 
-/* 굴림 대신 항상 깔끔한 글꼴로 폴백: Pretendard → 시스템 한글 → sans-serif */
+/* 굴림 대신 항상 깔끔한 글꼴로 폴백: Bushexa UI(Pretendard 서브셋) → 시스템 한글 → sans-serif */
 :root {
-    --font-ui: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+    --font-ui: "Bushexa UI", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
                "Malgun Gothic", "맑은 고딕", "Noto Sans KR", "Segoe UI", Roboto, sans-serif;
-    --font-board: "Seoul Namsan", "Pretendard", "Apple SD Gothic Neo",
+    --font-board: "Seoul Namsan", "Bushexa UI", "Apple SD Gothic Neo",
                   "Malgun Gothic", "맑은 고딕", sans-serif;
 }
 
@@ -530,7 +530,7 @@ footer {
     width: 100%;
     border-collapse: collapse;
     table-layout: fixed;              /* 두 모드 열 너비 동일 고정 */
-    font-family: var(--font-ui);      /* From/To UNIST 등 일반 UI와 서체 통일(Pretendard) */
+    font-family: var(--font-ui);      /* From/To UNIST 등 일반 UI와 서체 통일(Bushexa UI) */
 }
 /* 열 너비(표/Split-flap 공통) — 노선열: 4자리(1115) + 타일 패딩이 여유있게 들어가도록 17% */
 .dboard .col-time    { width: 16%; }

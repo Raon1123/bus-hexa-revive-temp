@@ -67,7 +67,10 @@ audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 
 ### 3.2 글꼴
 
-- `--font-ui`: Pretendard(400/600/700, self-hosted woff2) → 시스템 한글 폰트.
+- `--font-ui`: Bushexa UI(400/600/700, self-hosted woff2) → 시스템 한글 폰트. Bushexa UI 는 Pretendard 서브셋의 이름이다(아래).
+- Bushexa UI 는 Pretendard(Copyright (c) 2021 Kil Hyung-jin, SIL OFL 1.1)의 **서브셋 woff2** 다(원본 한 굵기 약 780 KB → 약 185 KB). 범위는 KS X 1001 한글 2,350자 + ASCII + Latin-1 보충 + 일반 문장부호 + 숫자 기호(Number Forms) + 화살표 + 저장소 화면 문자열 전체(`scripts/font_subset_chars.txt`). 힌팅은 제거했고 레이아웃 기능과 저작권·라이선스 name 항목은 남겼다. **라이선스(확인한 사실)**: Pretendard LICENSE 는 SIL OFL 1.1 이고 'Pretendard'·'Source'·'Inter'·'M PLUS 1' 을 예약 글꼴 이름으로 둔다. 서브셋은 수정본이라 이 이름을 글꼴 이름으로 쓸 수 없으므로 name 표의 글꼴 이름(ID 1·3·4·6·16·17)을 "Bushexa UI" 로 바꿨다(출처 문장 ID 10, 저작권 ID 0, 라이선스 ID 13·14 는 유지). **다시 만들 때도 이름을 바꿔야 한다**(`font_subset.py build` 가 처리). 라이선스 원문과 수정 내용은 `static/vendor/fonts/OFL.txt`. 서브셋 밖 글자(예: '똠', 이모지)는 `unicode-range` 없이 `--font-ui` 의 시스템 폰트로 대체된다(`font-display: swap`).
+- 파일명은 `BushexaUI-<굵기>.<sha256 앞 8자리>.woff2` 다(PERF-03 장기 캐시 규칙). 폰트 바이트가 바뀌면 이름이 바뀌고 `style.css` 의 src 3줄이 따라 바뀐다. `build` 는 새 파일 3개 쓰기 → style.css 갱신 → 옛 파일 삭제 순으로 한다. 원본은 git 개정 `f805f8a` 의 blob 에서 읽는다.
+- **재생성 순서**: `python3 -m venv <fontenv> && <fontenv>/bin/pip install fonttools==4.69.1 brotli==1.2.1`(프로젝트 의존성 아님, 해시는 이 버전에 묶임) → `python3 scripts/font_subset.py chars` → `<fontenv>/bin/python scripts/font_subset.py build` → `<fontenv>/bin/python scripts/font_subset.py check`(누락 0 이면 종료 코드 0). 운영 중 입력되는 공지·특별시간표·외부 API 정류장 이름은 보장 범위 밖이다.
 - `--font-board`(Seoul Namsan)는 정의만 되어 있고 **사용되지 않는다**. 쓰지 않을 거면 새 참조를 만들지 말 것.
 
 ### 3.3 레이아웃·반응형
