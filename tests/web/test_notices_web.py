@@ -217,6 +217,19 @@ def test_notice_partial_reflects_phase_change_and_expiry(app):
     assert "<html" not in before
 
 
+@freeze_time("2026-10-02T12:00:00+09:00")
+@pytest.mark.parametrize("surface", ["board", "unist", "stops"])
+def test_notice_partial_reemits_visibility_trigger(app, surface):
+    """공지 조각은 자기 자신을 outerHTML 로 바꾸므로, 응답에 가시성 조건이 든 60초 트리거가
+    다시 들어 있어야 폴링이 이어진다(없으면 첫 갱신 뒤 멈춘다)."""
+    html = _html(app.test_client(), f"/partial/notices?surface={surface}")
+    assert (
+        'hx-trigger="every 60s [document.visibilityState===\'visible\'], '
+        'visibilitychange[document.visibilityState===\'visible\'] from:document"'
+    ) in html
+    assert 'hx-swap="outerHTML"' in html
+
+
 @pytest.mark.parametrize("surface", ["", "timetable", "admin", "<x>"])
 def test_notice_partial_rejects_non_poll_surface(app, surface):
     html = _html(app.test_client(), f"/partial/notices?surface={surface}")
