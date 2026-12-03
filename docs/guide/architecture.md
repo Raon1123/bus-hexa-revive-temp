@@ -70,7 +70,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 **응답 압축 (PERF-02, `web/app.py`, 의존성 `flask-compress`)**
 - gzip 만, 단계 6, 500 B 이상, 대상 형식 `text/html`·`text/css`·`application/javascript`·`text/javascript`·`image/svg+xml`·`application/json`. woff2·png·ico 는 대상이 아니다. `Accept-Encoding` 에 gzip 이 없으면 비압축이고 `Vary: Accept-Encoding` 만 덧붙는다(기존 Vary 는 유지).
 - `COMPRESS_REGISTER=False` 로 두고 `_compress_response` 훅을 `_emit_server_timing` 뒤에 등록한다. after_request 는 등록의 역순이므로 압축이 앱 수준 after_request 훅 가운데 가장 먼저 실행되고(블루프린트 훅과 `after_this_request` 는 그보다 먼저 실행된다) Server-Timing 에 압축 시간이 들어간다.
-- `COMPRESS_STREAMS=True`(기본): send_file 응답(style.css·htmx.min.js)이 `is_streamed` 로 판정되어 False 면 압축되지 않는다. 정적 파일은 청크 압축이라 Content-Length 가 없다. SSE(`text/event-stream`, `X-Accel-Buffering: no`)는 형식 목록 밖이고 `_compress_response` 가드로도 건너뛴다.
+- `COMPRESS_STREAMS=True`(기본): send_file 응답(style.css·htmx.min.js)이 `is_streamed` 로 판정되어 False 면 압축되지 않는다. 정적 파일(`static` 엔드포인트)은 flask-compress 의 `COMPRESS_STREAMING_ENDPOINT_CONDITIONAL`(기본 `["static"]`) 때문에 스트리밍 압축 뒤 `make_conditional` 이 본문을 한 번 모아 `Content-Length`(압축된 실제 바이트, 예: style.css 8991)를 붙인다. 테스트 클라이언트·werkzeug 서버·gunicorn 에서 모두 같다. 그 밖의 스트리밍 응답은 `Content-Length` 없이 청크로 나간다. SSE(`text/event-stream`, `X-Accel-Buffering: no`)는 형식 목록 밖이고 `_compress_response` 가드로도 건너뛴다.
 - 206(Range) 응답은 `_compress_response` 가 압축하지 않는다(Content-Range 가 원본 기준). 압축된 200 응답에서는 `Accept-Ranges` 를 제거한다.
 - 압축 응답의 ETag 는 `"…:gzip"` 접미로 비압축과 다르고, 조건부 요청(`If-None-Match`)은 304 다. 압축 캐시는 쓰지 않는다(규칙 4: `COMPRESS_CACHE_*` = None).
 - 새 의존성 `flask-compress>=1.26` 은 `backports-zstd`·`brotli`(·`brotlicffi` 마커 의존)를 함께 설치하지만 설정은 gzip 만 쓴다.
