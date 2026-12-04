@@ -74,6 +74,23 @@ EXTRA_TRACKED_ROUTES = {
 }
 # ROUTEID 밖이지만 시간표(data/timetable/<번호>.json)를 수집하는 노선. 방향·기점은 EXTRA_TRACKED_ROUTES.
 EXTRA_TIMETABLE_BUSES = ("5001", "1224")
+
+# 울산역을 지나면서 진목회관·사연에 서는 다른 버스(TAGO 경유정류소 전수 조회, 2026-12-03, 이슈 #20).
+# 시간표(data/timetable/<번호>.json)만 수집·표시한다. 통과 기록은 추적하지 않는다(TRACKED_ROUTES 에 넣지 않음).
+# route_id: (번호, 방향 라벨, 시간표 키=기점). BIS 방향 번호는 route_id 정렬 순서(작은 쪽 = 방향 1)로 매기는 가정이며
+# 523·318·314 는 실시간 도착정보와 대조해 확인하지 않았다. 순환 노선(413·543)은 방향 3 한 줄이다.
+VIA_STATION_ROUTES = {
+    '196000434': ("523", "삼남 방면", "명촌"),
+    '196000435': ("523", "명촌 방면", "삼남"),
+    '196900710': ("318", "명촌 방면", "삼남"),
+    '196900711': ("318", "삼남 방면", "명촌"),
+    '196000715': ("314", "신평 방면", "율리"),
+    '196000716': ("314", "율리 방면", "통도사"),
+    '196000379': ("413", "순환", "율리"),
+    '196000439': ("543", "순환", "덕하"),
+}
+VIA_STATION_LOOP_BUSES = ("413", "543")   # BIS 시간표가 방향 3 하나뿐인 순환 노선
+VIA_STATION_BUSES = tuple(sorted({v[0] for v in VIA_STATION_ROUTES.values()}))
 TRACKED_ROUTES = {**ROUTEID, **EXTRA_TRACKED_ROUTES}
 
 VIA_STOPS = {
@@ -437,6 +454,9 @@ KTX_LEG_PROXIES = {
     "l5001_origin_jinmok": ("p1115_kkotbawi_gulhwa", "p513_gulhwa_jinmok"),
     "l5001_jinmok_station": ("p513_jinmok_station",),
 }
+# /ktx 하단 '구간 소요 분포' 표에 보일 구간(가장 빠른·중앙값·가장 늦은). 이슈 #21.
+KTX_LEG_SPREAD_LEGS = ("deokha_unist", "unist_station", "samnam_station", "station_unist",
+                       "l5001_station_jinmok", "l5001_jinmok_station")
 KTX_LEG_REAL_MIN_N = 20                   # 요일구분 표본이 이만큼 모이면 근사 대신 실측 구간을 쓴다
 KTX_5001 = "5001"
 KTX_5001_FROM_STATION = "울산역"          # 시간표 키: 울산역 → 꽃바위(진목회관 시내 방면에 섬)
