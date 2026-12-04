@@ -99,3 +99,34 @@ def test_ktx_transfer_minimum_query_params_are_validated(client):
     assert 'name="ts" min="0" max="30" value="12"' in html and 'name="tj" min="0" max="30" value="3"' in html
     html = c.get("/ktx?ts=99&tj=abc").data.decode()
     assert 'name="ts" min="0" max="30" value="5"' in html and 'name="tj" min="0" max="30" value="5"' in html
+
+
+def test_ktx_page_lists_other_buses_via_ulsan_station_in_both_languages(client):
+    """울산역 경유 다른 버스(523·318·314·413·543)의 기점 시각표 구역이 ko·en 모두 날 키 없이 나온다."""
+    c, _data = client
+    for suffix in ("", "?lang=en"):
+        html = c.get("/ktx" + suffix).get_data(as_text=True)
+        assert 'id="via-buses"' in html
+        for no in ("523", "318", "314", "413", "543"):
+            assert f"<summary>{no}" in html
+        assert "ktx.via." not in html
+
+
+def test_leg_spread_rows_show_min_median_max_and_blank_for_old_profile():
+    """프로필에 min·max 가 있으면 가장 빠른·중앙값·가장 늦은 값을 돌려주고, 옛 프로필이면 그 칸만 None 이다."""
+    from bushexa.services.ktx_connections import leg_spread_rows
+    new = {"legs": {"unist_station": {"by_day": {"0": {"all": {"n": 9, "min": 12.0, "p10": 14.0, "p50": 16.0, "p90": 19.0, "max": 30.0}}}}}}
+    old = {"legs": {"unist_station": {"by_day": {"0": {"all": {"n": 9, "p10": 14.0, "p50": 16.0, "p90": 19.0}}}}}}
+    assert leg_spread_rows(new, 0) == [{"key": "unist_station", "n": 9, "min": 12.0, "p10": 14.0, "p50": 16.0, "p90": 19.0, "max": 30.0}]
+    assert leg_spread_rows(old, 0)[0]["min"] is None and leg_spread_rows(old, 0)[0]["p50"] == 16.0
+    assert leg_spread_rows(new, 1) == [] and leg_spread_rows(None, 0) == []
+
+
+def test_ktx_page_shows_spread_table_when_profile_present(client):
+    """프로필이 있으면 구간 소요 분포 표가 ko·en 모두 날 키 없이 나온다."""
+    c, data = client
+    atomic_write_json(data / "ktx_leg_profile.json", _profile())
+    for suffix in ("", "?lang=en"):
+        html = c.get("/ktx" + suffix).get_data(as_text=True)
+        assert 'id="leg-spread"' in html
+        assert "ktx.spread." not in html and "ktx.leg." not in html
