@@ -742,6 +742,10 @@ span.c-route {
     .dboard.flap .is-flipping .fl-leaf { animation: none; visibility: hidden; }
 }
 
+.dboard-credit { margin: 0.6rem 0 0; font-size: 0.75rem; text-align: right; }
+.dboard-credit a { color: #7f8a96; text-decoration: none; }
+.dboard-credit a:hover { text-decoration: underline; }
+
 /* 시각 칸 캡션: 실시간(UNIST 도착 예상) vs 시간표(기점 출발) 구분 */
 .dboard td.c-time[data-caption]::after {
     content: attr(data-caption);
