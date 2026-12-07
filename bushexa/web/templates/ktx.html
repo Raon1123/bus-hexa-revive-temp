@@ -130,6 +130,40 @@
     {% if table.skipped %}<p class="busan-note">{{ t('ktx.skipped.' ~ table.direction, n=table.skipped) }}</p>{% endif %}
 </section>
 
+{% if spread %}
+<section class="busan-route ktx-spread" id="leg-spread">
+    <h3>{{ t('ktx.spread.title') }}</h3>
+    <p class="busan-note">{{ t('ktx.spread.intro') }}</p>
+    <div class="ktx-scroll"><table class="ktx-sheet">
+        <thead><tr><th scope="col">{{ t('ktx.spread.leg') }}</th><th>{{ t('ktx.spread.min') }}</th><th>{{ t('ktx.spread.p50') }}</th><th>{{ t('ktx.spread.max') }}</th><th>{{ t('ktx.spread.range') }}</th><th>{{ t('ktx.spread.n') }}</th></tr></thead>
+        <tbody>
+        {% for r in spread %}
+        <tr><th scope="row">{{ t('ktx.leg.' ~ r.key) }}</th><td>{{ dash(r.min) }}</td><td><b>{{ dash(r.p50) }}</b></td><td>{{ dash(r.max) }}</td><td>{{ dash(r.p10) }}~{{ dash(r.p90) }}</td><td>{{ dash(r.n) }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    {% if spread|selectattr('min', 'none')|list %}<p class="busan-note">{{ t('ktx.spread.old') }}</p>{% endif %}
+</section>
+{% endif %}
+
+{% if via_buses %}
+<section class="busan-route ktx-via" id="via-buses">
+    <h3>{{ t('ktx.via.title') }}</h3>
+    <p class="busan-note">{{ t('ktx.via.intro') }}</p>
+    {% for b in via_buses %}
+    <details>
+        <summary>{{ b.busno }}{% if b.loop %} · {{ t('ktx.via.loop') }}{% endif %}</summary>
+        {% for leg in b.legs %}
+        <p class="ktx-via-head">{{ t('ktx.via.origin', place=leg.key|stop, label=(t('ktx.via.loop') if b.loop else leg.label)) }} ({{ leg.times|length }})</p>
+        {% if leg.times %}<div class="ktx-via-times">{% for tm in leg.times %}<span>{{ tm }}</span>{% endfor %}</div>
+        {% else %}<p class="busan-note">{{ t('ktx.via.none') }}</p>{% endif %}
+        {% endfor %}
+    </details>
+    {% endfor %}
+    <p class="busan-note">{{ t('ktx.via.note.unist') }}</p>
+</section>
+{% endif %}
+
 {% if profile and profile.period %}
 <p class="busan-source">{{ t('ktx.source', start=profile.period[0], end=profile.period[1]) }}</p>
 {% endif %}
