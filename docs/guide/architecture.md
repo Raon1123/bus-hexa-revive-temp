@@ -58,7 +58,22 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `data/` | `constants.py`(정적 노선·정류장 메타), `timetable.py`(시간표 로드·검증·캐시) |
 | `domain/` | **순수 뷰모델 빌더** — board, busno, stops, running, unist_board, unist_timetable, busan, seoul, rail_board(발차 안내판·정차역 띠), rail_match(동해선 시각 매칭). client·clock 주입 |
 | `services/` | 파일 기반 스토어·에디터 — board_support, holiday_*, special_timetable, via_editor, changelog_editor, crawl_settings, audit_log, auth, backup, recrawl_job, *_status, log_reader, stop_cache, timetable_editor, route_map_ab(노선도 A/B 카운터) |
-| `web/` | Flask 팩토리(`app.py`: CSRF·i18n·Server-Timing), `routes/`, `templates/`, `static/`, `i18n.py`, `route_diagram.py`(노선도 SVG·노선 경로 데이터), `route_lines.py`(노선별 목록 뷰모델) |
+| `web/` | Flask 팩토리(`app.py`: CSRF·i18n·Server-Timing·정적 캐시), `routes/`, `templates/`, `static/`, `i18n.py`, `route_diagram.py`(노선도 SVG·노선 경로 데이터), `route_lines.py`(노선별 목록 뷰모델) |
+
+**정적 파일 캐시 (PERF-03, `web/app.py`)**
+
+- `@app.url_defaults` `_version_static_urls`: `url_for('static', ...)` 에 요청마다 `os.stat` 한 mtime 정수를 `?v=` 로 붙인다(없는 파일·경로 이탈은 생략, 메모리 캐시 없음).
+- `@app.after_request` `_static_cache_headers`: 200/304 이고 `v` 가 **현재 파일 mtime 과 같은 숫자**(`_static_file_version`, 요청마다 `os.stat`; 오래된·임의의 숫자 v 는 재검증)이거나 파일명이 `\.[0-9a-f]{8}\.woff2$`(`<이름>.<내용 해시 8자리>.woff2`, PERF-04 와의 약속)면 `Cache-Control: public, max-age=31536000, immutable`. 그 밖은 Werkzeug 기본 no-cache+ETag, 404 는 건드리지 않는다.
+- 정적 요청(`request.endpoint == "static"`)은 `_seed_csrf_token`·`_persist_lang` 을 건너뛰어 Set-Cookie·Vary 가 붙지 않는다.
+- 응답에 `Set-Cookie` 가 있으면 immutable 을 붙이지 않는다. 세션 쿠키는 after_request 뒤 `save_session` 에서 붙으므로 `_NoImmutableWithCookieInterface`(`SecureCookieSessionInterface` 하위 클래스)가 그 시점에 `Cache-Control: no-cache` 로 되돌린다.
+
+**응답 압축 (PERF-02, `web/app.py`, 의존성 `flask-compress`)**
+- gzip 만, 단계 6, 500 B 이상, 대상 형식 `text/html`·`text/css`·`application/javascript`·`text/javascript`·`image/svg+xml`·`application/json`. woff2·png·ico 는 대상이 아니다. `Accept-Encoding` 에 gzip 이 없으면 비압축이고 `Vary: Accept-Encoding` 만 덧붙는다(기존 Vary 는 유지).
+- `COMPRESS_REGISTER=False` 로 두고 `_compress_response` 훅을 `_emit_server_timing` 뒤에 등록한다. after_request 는 등록의 역순이므로 압축이 앱 수준 after_request 훅 가운데 가장 먼저 실행되고(블루프린트 훅과 `after_this_request` 는 그보다 먼저 실행된다) Server-Timing 에 압축 시간이 들어간다.
+- `COMPRESS_STREAMS=True`(기본): send_file 응답(style.css·htmx.min.js)이 `is_streamed` 로 판정되어 False 면 압축되지 않는다. 정적 파일(`static` 엔드포인트)은 flask-compress 의 `COMPRESS_STREAMING_ENDPOINT_CONDITIONAL`(기본 `["static"]`) 때문에 스트리밍 압축 뒤 `make_conditional` 이 본문을 한 번 모아 `Content-Length`(압축된 실제 바이트, 예: style.css 8991)를 붙인다. 테스트 클라이언트·werkzeug 서버·gunicorn 에서 모두 같다. 그 밖의 스트리밍 응답은 `Content-Length` 없이 청크로 나간다. SSE(`text/event-stream`, `X-Accel-Buffering: no`)는 형식 목록 밖이고 `_compress_response` 가드로도 건너뛴다.
+- 206(Range) 응답은 `_compress_response` 가 압축하지 않는다(Content-Range 가 원본 기준). 압축된 200 응답에서는 `Accept-Ranges` 를 제거한다.
+- 압축 응답의 ETag 는 `"…:gzip"` 접미로 비압축과 다르고, 조건부 요청(`If-None-Match`)은 304 다. 압축 캐시는 쓰지 않는다(규칙 4: `COMPRESS_CACHE_*` = None).
+- 새 의존성 `flask-compress>=1.26` 은 `backports-zstd`·`brotli`(·`brotlicffi` 마커 의존)를 함께 설치하지만 설정은 gzip 만 쓴다.
 
 **의존 규칙 (grep 으로 확인됨, 깨지 말 것)**
 
