@@ -95,9 +95,19 @@ def _train_row(t, stop_map=None, with_stops=False) -> dict:
     return row
 
 
+def _has_times(t) -> bool:
+    """출발·도착 시각이 모두 있는 열차. TAGO 가 시각 자리에 999999(미정)를 준 열차는 None 이다(PM-018)."""
+    return t.dep_at is not None and t.arr_at is not None
+
+
 def _fetch_stop_map(client, dep_id: str, candidates: list[str], d: date) -> dict | None:
-    """출발시각(ISO) → 정차역 ``[{"name", "arr"}]``(운행 순서). 후보 조회 실패 시 None."""
-    stops: dict[str, list[dict]] = {}
+    """출발시각(ISO) → 정차역 ``[{"name", "arr"}]``(운행 순서). 후보 조회 실패 시 None.
+
+    후보역 도착 시각이 미정(999999)인 열차는 그 역에 서는지 모르므로 그 열차의 정차역을
+    None(모름)으로 둔다 — 통과로 오인하지 않게(PM-017·PM-018). 기존 값은 ``_carry_old_stops`` 가 옮겨 싣는다.
+    """
+    stops: dict[str, list[dict] | None] = {}
+    unknown: set[str] = set()
     for cid in candidates:
         name = RAIL_STATIONS.get(cid, cid)
         try:
@@ -107,9 +117,16 @@ def _fetch_stop_map(client, dep_id: str, candidates: list[str], d: date) -> dict
                            RAIL_STATIONS.get(dep_id, dep_id), name, d, exc)
             return None
         for t in rows:
+            if t.dep_at is None:      # 출발 시각을 모르면 어느 열차인지 맞출 수 없다
+                continue
+            if t.arr_at is None:
+                unknown.add(t.dep_at.isoformat())
+                continue
             lst = stops.setdefault(t.dep_at.isoformat(), [])
             if not any(x["name"] == name for x in lst):   # 중련 열차는 한 번만
                 lst.append({"name": name, "arr": t.arr_at.strftime("%H:%M")})
+    for dep in unknown:
+        stops[dep] = None
     return stops
 
 
@@ -183,7 +200,8 @@ def refresh_trains(client, path, *, clock: Clock | None = None,
         for d in targets:
             label = f"{RAIL_STATIONS.get(dep_id, dep_id)}→{RAIL_STATIONS.get(arr_id, arr_id)} {d}"
             try:
-                fetched[(pair_key(dep_id, arr_id), d.isoformat())] = client.fetch_trains(dep_id, arr_id, d)
+                fetched[(pair_key(dep_id, arr_id), d.isoformat())] = [
+                    t for t in client.fetch_trains(dep_id, arr_id, d) if _has_times(t)]
                 _progress("trains", label, True)
             except Exception as exc:  # 한 날짜 실패가 나머지를 막지 않게(ADR-013)
                 logger.warning("열차 시간표 조회 실패(기존 유지) %s: %s", label, exc)
