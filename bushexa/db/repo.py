@@ -4,7 +4,7 @@
 insert_log, insert_batch, latest_node_per_vehicle, get_by_route, query_paged, count, export_csv.
 legacy db.py의 get_by_stop_id/get_all/clear_table 등은 query_paged로 대체되어 추가하지 않는다.
 
-idx 형식은 ``YYYYMMDD_HH:MM:SS`` (사전식 정렬=시간순). day 필터는 ``idx LIKE 'YYYYMMDD_%'``.
+idx 형식은 ``YYYYMMDD_HH:MM:SS`` (사전식 정렬=시간순). day 필터는 범위식 ``idx >= 'YYYYMMDD_' AND idx < 'YYYYMMDD`'``(인덱스 범위 탐색용).
 파라미터 placeholder는 backend(SQLite/Postgres)에 따라 흡수한다.
 """
 from __future__ import annotations
@@ -58,8 +58,15 @@ class PagedResult(Generic[T]):
 
 
 class BusLogRepo:
-    def __init__(self, conn):
+    """bus_timelog 저장소.
+
+    owns_conn: True(기본)면 ``with`` 종료 시 conn 을 닫는다. 공유 읽기 연결
+    (board_support.get_read_connection)과 쓸 때는 False 로 넘겨 닫지 않게 한다.
+    """
+
+    def __init__(self, conn, *, owns_conn: bool = True):
         self.conn = conn
+        self._owns_conn = owns_conn
         self._ph = placeholder_for_conn(conn)
 
     # ---- context manager (H10) -----------------------------------------
@@ -70,6 +77,8 @@ class BusLogRepo:
         return self
 
     def __exit__(self, exc_type, exc, tb) -> bool:
+        if not self._owns_conn:
+            return False
         try:
             self.conn.close()
         except Exception:  # 종료 경로에서 close 실패가 새 예외를 만들지 않게(ADR-013)
@@ -96,8 +105,10 @@ class BusLogRepo:
             args.append(vehicle_no)
         if day is not None:
             daystr = day.strftime("%Y%m%d") if hasattr(day, "strftime") else str(day)
-            clauses.append(f"idx LIKE {ph}")
-            args.append(f"{daystr}_%")
+            # LIKE 'YYYYMMDD_%' 는 SQLite 에서 대소문자 비구분이라 BINARY 인덱스 범위 탐색을 못 한다.
+            # '_'(0x5F) 바로 다음 문자가 '`'(0x60)이므로 [daystr+'_', daystr+'`') 가 같은 접두 집합이다.
+            clauses.append(f"idx >= {ph} AND idx < {ph}")
+            args.extend((f"{daystr}_", f"{daystr}`"))
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         return where, tuple(args)
 
