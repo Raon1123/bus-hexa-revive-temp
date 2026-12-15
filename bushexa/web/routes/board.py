@@ -3,7 +3,7 @@
 GET /board        전체 페이지 (board.html extends _base.html)
 GET /partial/board  HTMX 폴링 조각 (partial/board_table.html — <html> 없음)
 
-자동 브라우저(User-Agent 에 HeadlessChrome)에는 교란 게시판을 보낸다 — _maybe_decoy, web/scrape_guard.py.
+자동 브라우저·AI 에이전트(User-Agent 표지, web/scrape_guard.ai_agent_marker)에는 교란 게시판을 보낸다 — _maybe_decoy.
 
 도메인 호출: bushexa.domain.board.get_board_data(stop_id, clock, client=…, timetable_provider=…)
 외부 API 실패는 도메인이 BoardSnapshot.error 필드로 처리 — 500 회피 (TP-001 §6).
@@ -22,7 +22,7 @@ from bushexa.services.board_support import arrival_client, timetable_provider_fo
 from bushexa.services.holiday_service import read_effective_holidays
 from bushexa.services.via_editor import ViaEditor, default_via_path
 from bushexa.time_utils import KSTClock
-from bushexa.web.scrape_guard import decoy_seed, is_headless_browser
+from bushexa.web.scrape_guard import ai_agent_marker, decoy_seed
 from bushexa.web.timing import span
 
 log = logging.getLogger("bushexa.web.routes.board")
@@ -72,19 +72,21 @@ def _build_snapshot():
 
 
 def _maybe_decoy(snapshot: BoardSnapshot) -> tuple[BoardSnapshot, bool]:
-    """자동 브라우저 요청이면 (교란 스냅샷, True), 아니면 (그대로, False).
+    """자동 브라우저·AI 에이전트 요청이면 (교란 스냅샷, True), 아니면 (그대로, False).
 
     /board·/partial/board·/lite 가 함께 쓴다. HTMX 폴링도 같은 User-Agent 를 싣고 오므로
     조각 응답도 교란해야 15초 뒤 진짜 행이 돌아오지 않는다. seed 는 분 단위라 같은 분의
     새로고침·폴링은 같은 표를 본다.
     """
     config = current_app.config["BUSHEXA_CONFIG"]
-    if not (config.scrape_decoy and is_headless_browser(request.headers.get("User-Agent"))):
+    marker = ai_agent_marker(request.headers.get("User-Agent")) if config.scrape_decoy else None
+    if marker is None:
         return snapshot, False
     with span("decoy"):
         seed = decoy_seed(config.session_secret, KSTClock().now())
         decoy = decoy_snapshot(snapshot, seed)
-    log.info("자동 브라우저 요청에 교란 게시판 응답: %s", request.path)
+    # 쿼리까지 남긴다 — scripts/check_scrape_decoy.sh 가 자기 점검 요청(_probe=)을 집계에서 뺀다.
+    log.info("자동 브라우저 요청(%s)에 교란 게시판 응답: %s", marker, request.full_path.rstrip("?"))
     return decoy, True
 
 

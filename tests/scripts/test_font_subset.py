@@ -118,7 +118,7 @@ def test_rewrite_font_css_changes_only_pretendard_src():
 
 
 def test_source_globs_exclude_vendor_and_logs(tmp_path):
-    """소스 목록은 vendor 아래 파일과 data/logs.tsv 를 빼고 화면 문자열 파일은 정렬해 담는다."""
+    """소스 목록은 vendor 아래 파일, data/logs.tsv, 화면에 보이지 않는 AI 안내문(HIDDEN_TEXT_FILES)을 빼고 화면 문자열 파일은 정렬해 담는다."""
     files = [
         "bushexa/web/templates/a/x.html",
         "bushexa/web/static/js/app.js",
@@ -129,6 +129,8 @@ def test_source_globs_exclude_vendor_and_logs(tmp_path):
         "data/timetable/513.json",
         "data/ktx_leg_profile.json",
         "data/logs.tsv",
+        "bushexa/web/templates/partial/ai_notice.html",
+        "bushexa/web/templates/partial/notices.html",
     ]
     for rel in files:
         p = tmp_path / rel
@@ -140,6 +142,8 @@ def test_source_globs_exclude_vendor_and_logs(tmp_path):
     assert "bushexa/web/static/js/vendor/lib.js" not in got
     assert "bushexa/web/static/js/app.js" in got
     assert "data/timetable/513.json" in got and "bushexa/mod.py" in got
+    assert "bushexa/web/templates/partial/ai_notice.html" not in got
+    assert "bushexa/web/templates/partial/notices.html" in got
 
 
 def test_chars_file_roundtrip_sorted_unique(tmp_path):

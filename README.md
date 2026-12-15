@@ -175,6 +175,8 @@ cp .env.example .env
 | `BUSHEXA_SESSION_COOKIE_SECURE` | HTTPS 운영 시 `true` | 세션 쿠키 `Secure` 플래그 (기본 `false`) |
 | `BUSHEXA_LOG_LEVEL` | — | 로그 레벨 (기본 `INFO`) |
 | `BUSHEXA_LOG_DIR` | — | 로그 파일 디렉터리 (기본 `logs/`) |
+| `BUSHEXA_ACCESS_LOG_DAYS` | — | gunicorn 접근 로그 파일 `logs/access-YYYY-MM-DD.log`(IP·User-Agent 포함) 보관 일수 (기본 14, `0` 이면 파일로 쓰지 않음, 정수가 아니면 기동 실패) |
+| `BUSHEXA_SCRAPE_DECOY` | — | 자동 브라우저·AI 에이전트 UA 에 교란 출발 게시판 (기본 켬, `0`/`false`/`no`/`off` 면 끔) |
 | `BUSHEXA_ARRIVAL_POLL_SECONDS` | — | arrival 워커의 울산 API 폴링 주기(초, 기본 7) |
 
 > **보안 주의**

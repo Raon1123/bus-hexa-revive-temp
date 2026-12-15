@@ -36,7 +36,7 @@ def _last_fetched_at() -> str | None:
 @bp.route("/lite", methods=["GET"])
 def board_lite() -> str:
     """경량 평문 HTML 게시판 (FASTER 모드)."""
-    # 자동 브라우저(HeadlessChrome)에는 /board 와 같은 교란 게시판(board._maybe_decoy).
+    # 자동 브라우저·AI 에이전트(scrape_guard.ai_agent_marker)에는 /board 와 같은 교란 게시판(board._maybe_decoy).
     snapshot, scrape_decoy = _maybe_decoy(_build_snapshot())
     fetched_at = _last_fetched_at()
     with span("render"):

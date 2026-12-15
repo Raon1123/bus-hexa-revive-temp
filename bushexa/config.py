@@ -81,8 +81,11 @@ class AppConfig:
     log_level: str
     log_dir: Path = Path("logs")
     session_cookie_secure: bool = False
-    # 자동 브라우저(HeadlessChrome UA)에 교란 출발 게시판을 보낸다(web/scrape_guard.py). 기본 켬.
+    # 자동 브라우저·AI 에이전트 UA 에 교란 출발 게시판을 보낸다(web/scrape_guard.py). 기본 켬.
     scrape_decoy: bool = True
+    # gunicorn 접근 로그를 log_dir/access-YYYY-MM-DD.log 에도 쓰고 이 일수만큼 보관한다(IP 포함).
+    # 0 이하면 파일로 쓰지 않는다(컨테이너 stdout 에는 그대로 나간다). logging_setup.attach_access_file.
+    access_log_days: int = 14
 
     @classmethod
     def from_env(
@@ -141,6 +144,15 @@ class AppConfig:
             environ.get("BUSHEXA_SCRAPE_DECOY", "").strip().lower() not in {"0", "false", "no", "off"}
         )
 
+        # BUSHEXA_ACCESS_LOG_DAYS: 접근 로그 파일 보관 일수(정수, 0 이하면 파일로 쓰지 않음, 기본 14).
+        # 정수가 아니면 부팅 때 실패한다(change-playbooks §4, ADR-013).
+        try:
+            access_log_days = int(environ.get("BUSHEXA_ACCESS_LOG_DAYS", "14").strip())
+        except ValueError:
+            raise ConfigError(
+                "BUSHEXA_ACCESS_LOG_DAYS must be an integer number of days (0 = no access log file)"
+            ) from None
+
         # 비밀번호 해시는 data_dir에 둔다(secret/는 compose에서 :ro 마운트 → 쓰기 불가로
         # 초기설정/변경 POST가 실패하던 문제). API 키 등 읽기전용 시크릿과 분리.
         manager_password_path = data_dir / "manager_password.txt"
@@ -157,4 +169,5 @@ class AppConfig:
             log_dir=Path(environ.get("BUSHEXA_LOG_DIR", "logs")),
             session_cookie_secure=session_cookie_secure,
             scrape_decoy=scrape_decoy,
+            access_log_days=access_log_days,
         )

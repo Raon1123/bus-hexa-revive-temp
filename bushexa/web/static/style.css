@@ -271,6 +271,10 @@ footer {
     font-size: 0.9rem;
 }
 
+/* _base.html 참고 */
+.ai-notice { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media print { .ai-notice { display: none !important; } }
+
 .empty-state {
     text-align: center;
     padding: 2rem;

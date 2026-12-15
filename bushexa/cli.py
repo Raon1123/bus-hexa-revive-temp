@@ -468,6 +468,17 @@ def cmd_serve(args) -> int:
                     # 워커(포크 이후)에서 앱 생성 — 부모 프로세스 자원 공유 회피
                     return self._factory()
 
+            from gunicorn.glogging import Logger as _GunicornLogger
+
+            from bushexa.logging_setup import attach_access_file
+
+            class _AccessFileLogger(_GunicornLogger):
+                """stdout 접근 로그는 그대로 두고 log_dir/access-YYYY-MM-DD.log 에도 쓴다(config.access_log_days)."""
+
+                def setup(self, cfg):
+                    super().setup(cfg)
+                    attach_access_file(self.access_log, config.log_dir, config.access_log_days)
+
             options = {
                 "bind": f"{args.host}:{args.port}",
                 "workers": workers,
@@ -476,6 +487,7 @@ def cmd_serve(args) -> int:
                 "graceful_timeout": 30,
                 "accesslog": "-",
                 "errorlog": "-",
+                "logger_class": _AccessFileLogger,
             }
             _GunicornApp(lambda: create_app(config), options).run()
             return 0

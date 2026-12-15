@@ -53,14 +53,16 @@ compose 명령 (이 문서의 모든 podman 명령은 배포 루트에서, 이 �
        grep -ic "servicekey=[^*]" logs/*.log*   # 모두 0 이어야 함
 
 갱신할 때 — build-bus-tar.sh 번들(apply-bus-tar.sh 가 든 번들):
-  번들을 배포 루트 밖에 풀고 배포 루트를 인자로 준다. 적용하면 컨테이너를 내렸다 올려 지금까지의
-  접근 로그가 사라지므로, 자동 브라우저 교란 대상인 HeadlessChrome 요청을 먼저 남긴다.
+  번들을 배포 루트 밖에 풀고 배포 루트를 인자로 준다. 적용하면 컨테이너를 내렸다 올려 컨테이너 로그가
+  사라진다. 4.3.0 부터는 접근 로그가 logs/access-YYYY-MM-DD.log 에도 남지만(BUSHEXA_ACCESS_LOG_DAYS 일,
+  기본 14), 그 전 버전에서 올릴 때는 컨테이너 로그(User-Agent 포함)를 먼저 남긴다.
     mkdir -p /tmp/bx && tar xzf bushexa-deploy.<버전>.tar.gz -C /tmp/bx
     cd <배포 루트>
-    pc logs app 2>&1 | grep HeadlessChrome > logs/headless-before-$(date +%Y%m%d-%H%M).log
+    pc logs app > logs/container-before-$(date +%Y%m%d-%H%M).log 2>&1     # 4.3.0 이전에서 올릴 때
     DRY_RUN=1 /tmp/bx/bushexa-deploy/apply-bus-tar.sh <배포 루트>   # 미리보기
     /tmp/bx/bushexa-deploy/apply-bus-tar.sh <배포 루트>
-    scripts/check_scrape_decoy.sh      # 일반 UA 는 진짜 표, HeadlessChrome 은 교란 표(종료 코드 0)
+    scripts/check_scrape_decoy.sh      # 일반 UA 는 진짜 표, HeadlessChrome·Claude UA 는 교란 표,
+                                       # robots.txt·noindex·숨김 안내, AI 요청 집계(종료 코드 0)
   - apply-bus-tar.sh 순서: 백업(backups/predeploy-<시각>-v<옛 버전>.tar.gz) → bushexa/ 를 번들과 같게
     (rsync --delete) → 바뀐 빌드 파일 → data/ 는 ktx_leg_profile.json 만 덮고(/admin/rail 에서 병합 적용한
     "merged": true 프로필은 보존) 나머지는 서버에 없을 때만 → down → up -d --build → crawl-rail →
@@ -83,5 +85,8 @@ compose 명령 (이 문서의 모든 podman 명령은 배포 루트에서, 이 �
 상태: pc ps
       pc exec app supervisorctl -c /app/docker/supervisord.conf status
 로그: pc logs -f app     (호스트 logs/ 에도 파일로 기록)
+      logs/access-YYYY-MM-DD.log  gunicorn 접근 로그(IP·User-Agent 포함, healthcheck 제외). 보관 일수는
+                                  .env 의 BUSHEXA_ACCESS_LOG_DAYS(기본 14, 0 이면 쓰지 않음)
+      AI 도구 요청만: grep -E 'Claude|GPTBot|ChatGPT|Perplexity|HeadlessChrome' logs/access-*.log
 참고: docker/compose.yaml 은 context: .. (= 번들 루트)로 빌드하며
       ../data(rw) ../secret(ro) ../logs 를 마운트합니다. (postgres-data 없음)

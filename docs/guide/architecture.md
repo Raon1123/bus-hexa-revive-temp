@@ -58,7 +58,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `data/` | `constants.py`(정적 노선·정류장 메타), `timetable.py`(시간표 로드·검증·캐시) |
 | `domain/` | **순수 뷰모델 빌더** — board, board_decoy(자동 브라우저용 교란 출발 게시판, §6), busno, stops, running, unist_board, unist_timetable, busan, seoul, rail_board(발차 안내판·정차역 띠), rail_match(동해선 시각 매칭). client·clock 주입 |
 | `services/` | 파일 기반 스토어·에디터 — board_support, holiday_*, special_timetable, via_editor, changelog_editor, crawl_settings, audit_log, auth, backup, recrawl_job, *_status, log_reader, stop_cache, timetable_editor, route_map_ab(노선도 A/B 카운터) |
-| `web/` | Flask 팩토리(`app.py`: CSRF·i18n·Server-Timing·정적 캐시), `routes/`, `templates/`, `static/`, `i18n.py`, `route_diagram.py`(노선도 SVG·노선 경로 데이터), `route_lines.py`(노선별 목록 뷰모델), `scrape_guard.py`(자동 브라우저 판별·교란 seed, §6) |
+| `web/` | Flask 팩토리(`app.py`: CSRF·i18n·Server-Timing·정적 캐시), `routes/`, `templates/`, `static/`, `i18n.py`, `route_diagram.py`(노선도 SVG·노선 경로 데이터), `route_lines.py`(노선별 목록 뷰모델), `scrape_guard.py`(자동 브라우저·AI 에이전트 UA 판별·교란 seed·AI 안내 주소 키·robots.txt 본문, §6) |
 
 **정적 파일 캐시 (PERF-03, `web/app.py`)**
 
@@ -164,7 +164,10 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 - 로그 뷰어는 시크릿 마스킹(`Bearer` 포함, [PM-006](../refactor/postmortems/PM-006-bearer-token-masking-bypass.md)).
 - API 인증키(`serviceKey=`) 가림: `bushexa/redact.py` 를 로그 포매터(`KSTFormatter`), 상태·진행 파일(`arrival_status`, `recrawl_job`), 로그 뷰어에 적용([PM-016](../refactor/postmortems/PM-016-api-key-in-log-files.md)).
 - CSV 내보내기는 수식 인젝션 방어(repo sanitize).
-- 자동 브라우저 교란(2026-12): 요청 User-Agent 에 `HeadlessChrome` 이 있으면(`web/scrape_guard.py`) `/board`·`/partial/board`·`/lite` 가 `routes/board._maybe_decoy` 를 거쳐 `domain/board_decoy.decoy_snapshot` 의 표를 낸다 — 진짜 행 시각을 옮기고 일부 노선·방면을 바꾸고 가짜 출발을 더한 뒤 3행만 남기며, 진짜 시각(HH:MM)은 하나도 남기지 않는다. 표 아래에 "로드 중단, 5초 뒤 다시 시도"·"AI 스크래핑 금지" 안내(i18n `board.decoy.*`)가 붙는다. seed 는 `session_secret` 과 분(YYYYMMDDHHMM)의 HMAC 이라 같은 분의 새로고침·HTMX 폴링·워커가 같은 표를 본다(프로세스 메모리 상태 없음). UA 를 바꾸는 수집기는 잡지 못한다. 끄기: `BUSHEXA_SCRAPE_DECOY=0`.
+- 자동 브라우저 교란(2026-12): 요청 User-Agent 에 자동 브라우저·AI 에이전트 표지가 있으면(`web/scrape_guard.ai_agent_marker`: `HeadlessChrome`, Claude 데스크톱 앱 내장 브라우저의 `Claude/<숫자>`, 이름을 밝히는 AI 수집기 `AI_UA_MARKERS` — Claude-User·ChatGPT-User·GPTBot·PerplexityBot 등. curl·검색 엔진은 아님) `/board`·`/partial/board`·`/lite` 가 `routes/board._maybe_decoy` 를 거쳐 `domain/board_decoy.decoy_snapshot` 의 표를 낸다 — 진짜 행 시각을 옮기고 일부 노선·방면을 바꾸고 가짜 출발을 더한 뒤 3행만 남기며, 진짜 시각(HH:MM)은 하나도 남기지 않는다. 표 아래에 "로드 중단, 5초 뒤 다시 시도"·"AI 스크래핑 금지" 안내(i18n `board.decoy.*`)가 붙는다. seed 는 `session_secret` 과 분(YYYYMMDDHHMM)의 HMAC 이라 같은 분의 새로고침·HTMX 폴링·워커가 같은 표를 본다(프로세스 메모리 상태 없음). 교란 로그(`bushexa.log`)에 걸린 표지가 남는다. UA 를 바꾸거나 사람의 브라우저를 그대로 쓰는 에이전트(브라우저 확장 등)는 잡지 못하고, Claude 데스크톱 앱의 브라우저로 사람이 열어도 교란된다. 끄기: `BUSHEXA_SCRAPE_DECOY=0`.
+- 수집기 안내(2026-12, `web/routes/bot_policy.py`): `/robots.txt` 는 `ROBOTS_AI_AGENTS` 를 전체, 나머지 수집기를 `/admin/` 만 막는다. 모든 응답에 `X-Robots-Tag: noindex, noarchive`(`web/app.py`) — 검색 노출이 필요 없는 서비스라 검색 결과에서도 빠진다. 검색 엔진을 robots.txt 로 막지 않는 것은 이 헤더를 읽게 하기 위해서다.
+- AI 도구용 숨김 안내(2026-12): `_base.html` 이 관리자 화면을 뺀 모든 페이지의 본문 앞(HTMX 갱신 영역 밖)에 `partial/ai_notice.html`(한·영·중·일 안내, 출발 시각 없음)을 `.ai-notice`(1px clip)·`aria-hidden` 블록으로 넣는다. 사람 화면·스크린리더·인쇄에는 없고 HTML·innerText 에만 있다. `/partial/*`·`/lite` 에는 없다. 끝 줄의 `/ai-notice?k=<발급 분-서명>`(`scrape_guard.notice_key`, 상태 없음)으로 오는 요청은 안내를 읽은 도구이므로 `bushexa.log` 에 "AI 안내 주소 접근"으로 남긴다.
+- 접근 로그 파일(2026-12): gunicorn 접근 로그는 컨테이너 stdout(journald) 외에 `logs/access-YYYY-MM-DD.log`(KST 날짜)에도 쌓인다(`cli.cmd_serve` 의 `logger_class` → `logging_setup.attach_access_file`). 워커마다 덧붙이기로 열고 이름을 바꾸는 회전은 하지 않으며, `BUSHEXA_ACCESS_LOG_DAYS`(기본 14)일이 지난 파일을 지운다. IP 주소가 들어 있다. 컨테이너 healthcheck(루프백·`/lite`·curl UA 가 모두 맞는 요청)는 파일에서 뺀다. `serve --dev`(Werkzeug)에서는 쓰지 않는다.
 
 ## 7. 설정·CLI
 
@@ -176,8 +179,9 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `DATABASE_URL` | 필수(또는 `secret/db.yaml`) | `sqlite:///./data/bushexa.db` |
 | `BUSHEXA_SESSION_SECRET` | 미설정 시 휘발 키 + 경고 | 재시작마다 세션 초기화 |
 | `BUSHEXA_SESSION_COOKIE_SECURE` | false | HTTPS 운영 시 true |
-| `BUSHEXA_SCRAPE_DECOY` | 켬 | `0`/`false`/`no`/`off` 면 끈다. 켜져 있으면 HeadlessChrome UA 에 교란 게시판(§6) |
+| `BUSHEXA_SCRAPE_DECOY` | 켬 | `0`/`false`/`no`/`off` 면 끈다. 켜져 있으면 자동 브라우저·AI 에이전트 UA 에 교란 게시판(§6) |
 | `BUSHEXA_LOG_LEVEL` / `BUSHEXA_LOG_DIR` | INFO / logs | |
+| `BUSHEXA_ACCESS_LOG_DAYS` | 14 | 접근 로그 파일(`logs/access-YYYY-MM-DD.log`, IP 포함) 보관 일수. 0 이면 파일로 쓰지 않는다. 정수가 아니면 기동 때 `ConfigError`(§6) |
 | `BUSHEXA_API_TIMEOUT_SECONDS` | 15 | [PM-012](../refactor/postmortems/PM-012-ulsan-api-timeout-10s.md) |
 | `BUSHEXA_WEB_WORKERS` | 2 | gunicorn |
 | `BUSHEXA_ARRIVAL_POLL_SECONDS` | 7 | **현재 무효** — CLI `--poll` 기본값 7.0 이 항상 이긴다. 주기 변경은 관리자 크롤 설정으로 |

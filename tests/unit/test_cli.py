@@ -263,3 +263,32 @@ def test_serve_gunicorn_options(cfg, monkeypatch):
     assert captured["options"]["bind"] == "127.0.0.1:8123"
     assert captured["options"]["workers"] == 4
     assert callable(captured["factory"])
+
+
+def test_serve_gunicorn_access_log_also_goes_to_file(cfg, monkeypatch):
+    """gunicorn 접근 로그는 stdout 핸들러를 유지한 채 log_dir/access-YYYY-MM-DD.log 파일 핸들러도 붙는다."""
+    base = pytest.importorskip("gunicorn.app.base")
+    from gunicorn.config import Config
+
+    from bushexa.logging_setup import DailyAccessFileHandler
+
+    captured = {}
+
+    def fake_run(self):
+        captured["options"] = dict(self._options)
+
+    monkeypatch.setattr(base.BaseApplication, "__init__", lambda self: None)
+    monkeypatch.setattr(base.BaseApplication, "run", fake_run)
+    assert cli.main(["serve"]) == 0
+
+    gcfg = Config()
+    gcfg.set("accesslog", "-")
+    glog = captured["options"]["logger_class"](gcfg)
+    try:
+        files = [h for h in glog.access_log.handlers if isinstance(h, DailyAccessFileHandler)]
+        assert len(files) == 1 and files[0].log_dir == cfg.log_dir
+        assert any(not isinstance(h, DailyAccessFileHandler) for h in glog.access_log.handlers)  # stdout
+    finally:
+        for h in list(glog.access_log.handlers):
+            glog.access_log.removeHandler(h)
+            h.close()

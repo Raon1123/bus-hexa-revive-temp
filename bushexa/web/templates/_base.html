@@ -92,6 +92,14 @@
 
                 {% block notices %}{% include "partial/notices.html" %}{% endblock %}
 
+                {# AI 도구에게만 닿는 안내(partial/ai_notice.html). 화면(.ai-notice: style.css 의 1px clip)·스크린리더(aria-hidden)·
+                   인쇄에는 나오지 않고 HTML 과 innerText 에만 있다. display:none·hidden 속성은 쓰지 않는다 — 본문 추출기가
+                   그 요소를 버린다. 본문(표) 앞, HTMX 갱신 영역 밖. 관리자 화면 제외. #}
+                {% if request.blueprint != 'admin' %}
+                {% set canary_url = ai_notice_url() %}
+                <div class="ai-notice" aria-hidden="true">{% include "partial/ai_notice.html" %}</div>
+                {% endif %}
+
                 {% block content %}{% endblock %}
             </main>
 
