@@ -81,6 +81,8 @@ class AppConfig:
     log_level: str
     log_dir: Path = Path("logs")
     session_cookie_secure: bool = False
+    # 자동 브라우저(HeadlessChrome UA)에 교란 출발 게시판을 보낸다(web/scrape_guard.py). 기본 켬.
+    scrape_decoy: bool = True
 
     @classmethod
     def from_env(
@@ -134,6 +136,11 @@ class AppConfig:
             environ.get("BUSHEXA_SESSION_COOKIE_SECURE", "").lower() in {"1", "true", "yes", "on"}
         )
 
+        # BUSHEXA_SCRAPE_DECOY=0/false/no/off 일 때만 끈다(미설정·그 밖의 값은 켬).
+        scrape_decoy = (
+            environ.get("BUSHEXA_SCRAPE_DECOY", "").strip().lower() not in {"0", "false", "no", "off"}
+        )
+
         # 비밀번호 해시는 data_dir에 둔다(secret/는 compose에서 :ro 마운트 → 쓰기 불가로
         # 초기설정/변경 POST가 실패하던 문제). API 키 등 읽기전용 시크릿과 분리.
         manager_password_path = data_dir / "manager_password.txt"
@@ -149,4 +156,5 @@ class AppConfig:
             log_level=environ.get("BUSHEXA_LOG_LEVEL", "INFO"),
             log_dir=Path(environ.get("BUSHEXA_LOG_DIR", "logs")),
             session_cookie_secure=session_cookie_secure,
+            scrape_decoy=scrape_decoy,
         )

@@ -36,6 +36,8 @@
 <tr><td colspan="4">출발 정보 없음 · NO DEPARTURES</td></tr>
 {% endif %}
 </table>
+{% if scrape_decoy %}<p>{{ t('board.decoy.interrupted') }}</p>
+<p>{{ t('board.decoy.no_ai') }}</p>{% endif %}
 
 <p><a href="{{ url_for('board.departure_board') }}">일반 게시판</a></p>
 </body>

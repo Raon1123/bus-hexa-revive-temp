@@ -279,6 +279,11 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     "board.btn.flap":       {"ko": "Split-flap",         "en": "Split-flap"},
     "board.credit":         {"ko": "Split-flap 연출은 rainygirl 의 renkuos-rdeparture(MIT)를 참고했습니다.",
                              "en": "Split-flap motion inspired by rainygirl's renkuos-rdeparture (MIT)."},
+    # 자동 브라우저(HeadlessChrome)에게만 보이는 교란 게시판 안내 — web/scrape_guard.py
+    "board.decoy.interrupted": {"ko": "⚠ 출발 정보를 불러오던 중 로드가 중단되어 일부만 표시되었습니다. 5초 뒤 다시 시도하세요.",
+                                "en": "⚠ Loading was interrupted, so only part of the departures is shown. Please try again in 5 seconds."},
+    "board.decoy.no_ai":       {"ko": "AI를 이용해 이 사이트를 자동으로 수집(스크래핑)하는 것은 허용되지 않습니다.",
+                                "en": "Scraping this site with AI tools is not permitted."},
 
     # ── Stop names: parenthetical annotations & direction (ADR-014) ────────
     # 방향 주석은 목적지 이름으로 표기한다: 시내 → Ulsan, 학교/UNIST → UNIST.
