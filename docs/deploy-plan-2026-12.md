@@ -2,7 +2,7 @@
 
 - 대상: `origin/master` `252f0bf` (PR #32 #34 #35 #36 #37 #38 #39 #40 반영)
 - 기준: 12월 3일 `f805f8a` 이후의 변경. **운영에 지금 올라가 있는 버전은 서버에서 확인한다**(개발 기계에서는 알 수 없다).
-- 절차의 정본은 [README.txt](../../README.txt)와 [change-playbooks §6](../guide/change-playbooks.md). 이 문서는 이번 배포에 특화된 점검 항목만 적는다.
+- 절차의 정본은 [README.txt](../README.txt)와 [change-playbooks §6](guide/change-playbooks.md). 이 문서는 이번 배포에 특화된 점검 항목만 적는다.
 - 상태: 계획. 실행 결과는 맨 아래 "실행 기록"에 적는다.
 
 ## 1. 이번에 나가는 변경
