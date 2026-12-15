@@ -87,7 +87,8 @@ def create_app(config: AppConfig) -> Flask:
     @app.before_request
     def _seed_csrf_token() -> None:
         # 정적 요청은 session 을 읽기만 해도 Flask 가 Vary: Cookie 를 붙이므로 먼저 건너뛴다(PERF-03).
-        if request.endpoint == "static":
+        # 공지 이미지도 immutable 로 나가므로 같은 이유로 세션 쿠키를 붙이지 않는다.
+        if request.endpoint in ("static", "notices.notice_image"):
             return
         if "csrf_token" not in session:
             session["csrf_token"] = secrets.token_urlsafe(32)
