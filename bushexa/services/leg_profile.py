@@ -110,8 +110,8 @@ def _stats(values: list[float]) -> dict:
         p10, p90 = q[0], q[8]
     else:
         p10 = p90 = values[0]
-    return {"n": len(values), "p10": round(p10, 1), "p50": round(statistics.median(values), 1),
-            "p90": round(p90, 1)}
+    return {"n": len(values), "min": round(values[0], 1), "p10": round(p10, 1),
+            "p50": round(statistics.median(values), 1), "p90": round(p90, 1), "max": round(values[-1], 1)}
 
 
 def summarize_samples(samples: list[tuple[datetime.datetime, float]], holiday_set: set[str],

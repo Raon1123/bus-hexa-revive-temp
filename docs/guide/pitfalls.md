@@ -127,6 +127,7 @@ audience: 이 저장소에서 코드를 고치는 모든 사람·AI 세션 — �
 | 노선 색은 `style.css`, `timetable.css`, `route_diagram.COLORS` 3곳 동기화 | 화면마다 색이 달라진다 | ui-design §3.1 |
 | 노선도 지도는 격자·45° 개략도다(PR #6). 옛 가로 레인·공유 박스 방식으로 되돌리지 않는다. 좌표를 바꾸면 `test_rough_geography` 와 브라우저 렌더(시행 전 경로 포함)를 함께 본다. `ROUTE_MAP_STOP_LINK` 값은 `SERACH_STOPS` 안 | 레인 SVG 는 라벨 겹침·박스가 사이 레인을 삼키는 문제로 3번 정정됐다. 좌표 배치는 테스트가 통과해도 라벨·pill 이 선을 덮을 수 있다 | PM-014, ui-design §6 |
 | HTMX `outerHTML` swap 을 쓰면 응답 조각이 hx 속성을 다시 포함해야 한다 | `/unist` 자동 갱신이 첫 교체 후 멈춘다(미해결) | ui-design §7 |
+| 화면 문자열에 새 글자가 들어가면 `scripts/font_subset.py chars → build → check` 를 다시 돌린다 | chars 를 다시 돌리지 않으면 가드 테스트 `test_chars_file_covers_repo_strings` 가 실패한다(build·check 를 건너뛰면 Bushexa UI 서브셋에 없는 글자가 시스템 폰트로 보인다) | ui-design §3.2 |
 | 새 공개 문구는 `t()` 로, ko·en 둘 다 넣는다 | 누락 키는 키 문자열이 그대로 화면에 나온다 | ui-design §5 |
 | 변경이력은 `data/changelog.json`(라이브)을 고친다. `static/data/changelog.json` 은 시드 | 시드는 2025-08 이후 갱신되지 않는다 | architecture §4.2 |
 | 외부 CDN 을 추가하지 않는다. 벤더링한다 | 오프라인·저사양 환경, `/lite` 원칙 | ui-design §1 |

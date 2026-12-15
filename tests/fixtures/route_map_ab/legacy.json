@@ -1,0 +1,36 @@
+{
+ "2026-11-20": {
+  "view_a": 10,
+  "view_b": 8,
+  "switch_to_b": 2,
+  "switch_to_a": 1,
+  "map_line": 5,
+  "map_stop": 3,
+  "map_link": 1,
+  "list_link": 4
+ },
+ "2026-11-28": {
+  "view_a": 7,
+  "view_b": 9,
+  "switch_to_b": 1,
+  "map_stop": 2
+ },
+ "2026-12-01": {
+  "view_a": 3,
+  "view_b": 4,
+  "switch_to_a": 2,
+  "list_link": 1,
+  "map_line": 2
+ },
+ "2026-12-02": {
+  "view_a": 5,
+  "view_b": 0,
+  "switch_to_b": 1,
+  "map_link": 2
+ },
+ "2026-12-03": {
+  "view_a": 1,
+  "view_b": 2,
+  "switch_to_a": 1
+ }
+}

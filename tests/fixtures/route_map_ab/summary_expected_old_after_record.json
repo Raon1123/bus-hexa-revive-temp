@@ -1,0 +1,157 @@
+{
+ "days": 7,
+ "rows": [
+  {
+   "event": "view_a",
+   "variant": "A 지도",
+   "desc": "노출",
+   "recent": 17,
+   "total": 27
+  },
+  {
+   "event": "view_b",
+   "variant": "B 목록",
+   "desc": "노출",
+   "recent": 15,
+   "total": 29
+  },
+  {
+   "event": "switch_to_b",
+   "variant": "A 지도",
+   "desc": "B 목록으로 전환",
+   "recent": 2,
+   "total": 4
+  },
+  {
+   "event": "switch_to_a",
+   "variant": "B 목록",
+   "desc": "A 지도로 전환",
+   "recent": 3,
+   "total": 4
+  },
+  {
+   "event": "map_line",
+   "variant": "A 지도",
+   "desc": "노선 선택(번호 칩·pill·선)",
+   "recent": 2,
+   "total": 7
+  },
+  {
+   "event": "map_stop",
+   "variant": "A 지도",
+   "desc": "정류장 선택",
+   "recent": 2,
+   "total": 7
+  },
+  {
+   "event": "map_link",
+   "variant": "A 지도",
+   "desc": "지도 패널에서 링크 이동",
+   "recent": 2,
+   "total": 3
+  },
+  {
+   "event": "list_link",
+   "variant": "B 목록",
+   "desc": "목록에서 링크 이동",
+   "recent": 1,
+   "total": 5
+  }
+ ],
+ "daily": [
+  {
+   "day": "2026-12-03",
+   "view_a": 2,
+   "view_b": 2,
+   "switch_to_b": 0,
+   "switch_to_a": 1,
+   "map_line": 0,
+   "map_stop": 0,
+   "map_link": 0,
+   "list_link": 0
+  },
+  {
+   "day": "2026-12-02",
+   "view_a": 5,
+   "view_b": 0,
+   "switch_to_b": 1,
+   "switch_to_a": 0,
+   "map_line": 0,
+   "map_stop": 0,
+   "map_link": 2,
+   "list_link": 0
+  },
+  {
+   "day": "2026-12-01",
+   "view_a": 3,
+   "view_b": 4,
+   "switch_to_b": 0,
+   "switch_to_a": 2,
+   "map_line": 2,
+   "map_stop": 0,
+   "map_link": 0,
+   "list_link": 1
+  },
+  {
+   "day": "2026-11-28",
+   "view_a": 7,
+   "view_b": 9,
+   "switch_to_b": 1,
+   "switch_to_a": 0,
+   "map_line": 0,
+   "map_stop": 2,
+   "map_link": 0,
+   "list_link": 0
+  },
+  {
+   "day": "2026-11-20",
+   "view_a": 10,
+   "view_b": 8,
+   "switch_to_b": 2,
+   "switch_to_a": 1,
+   "map_line": 5,
+   "map_stop": 3,
+   "map_link": 1,
+   "list_link": 4
+  },
+  {
+   "day": "2025-10-29",
+   "view_a": 0,
+   "view_b": 6,
+   "switch_to_b": 0,
+   "switch_to_a": 0,
+   "map_line": 0,
+   "map_stop": 2,
+   "map_link": 0,
+   "list_link": 0
+  }
+ ],
+ "arms": [
+  {
+   "name": "A 지도",
+   "recent": {
+    "views": 17,
+    "switches": 2,
+    "rate": 0.11764705882352941
+   },
+   "total": {
+    "views": 27,
+    "switches": 4,
+    "rate": 0.14814814814814814
+   }
+  },
+  {
+   "name": "B 목록",
+   "recent": {
+    "views": 15,
+    "switches": 3,
+    "rate": 0.2
+   },
+   "total": {
+    "views": 29,
+    "switches": 4,
+    "rate": 0.13793103448275862
+   }
+  }
+ ]
+}

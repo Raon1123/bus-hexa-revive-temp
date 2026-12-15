@@ -141,7 +141,9 @@ def cmd_crawl_timetable(args) -> int:
         print(f"  route={ev.route} day={ev.day} page={ev.page}")
 
     try:
-        written = crawl_all_timetables(client, vacation=args.vacation, on_progress=_on_progress)
+        written = crawl_all_timetables(
+            client, vacation=args.vacation, on_progress=_on_progress,
+            **({"only": set(args.only)} if args.only else {}))
     except TimetableCrawlError as exc:  # 부분 실패 — 성공 노선은 이미 기록됨(ADR-013 격리)
         print(f"시간표 {len(exc.written)}개 노선 갱신: {', '.join(sorted(exc.written))}")
         print(f"실패 {len(exc.failed)}개 노선(기존 파일 보존): {', '.join(sorted(exc.failed))}")
@@ -395,6 +397,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_tt = sub.add_parser("crawl-timetable", help="Re-crawl Ulsan timetables")
     p_tt.add_argument("--vacation", action="store_true", help="방학 시간표 모드")
+    p_tt.add_argument("--only", nargs="+", metavar="BUSNO", help="이 노선 번호만 갱신(새 노선 추가 때 기존 파일 보존)")
 
     p_rail = sub.add_parser("crawl-rail", help="Refresh KTX/동해선 rail timetables now")
     p_rail.add_argument("--days", type=int, default=None,

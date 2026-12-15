@@ -86,6 +86,14 @@ def no_network(monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.fixture(autouse=True)
+def _close_route_map_ab_connections():
+    """route_map_ab 의 워커 수명 쓰기 연결 캐시를 테스트마다 닫는다(tmp 파일 격리)."""
+    yield
+    from bushexa.services import route_map_ab
+    route_map_ab.close_connections()
+
+
+@pytest.fixture(autouse=True)
 def _reset_board_support_connections():
     """board_support의 워커 수명 read 연결 캐시를 테스트마다 초기화 (3차 웨이브 감리).
 

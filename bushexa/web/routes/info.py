@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+import sqlite3
 from pathlib import Path
 
 from flask import Blueprint, abort, current_app, make_response, render_template, request
@@ -54,12 +55,12 @@ def info_page() -> str:
         variant = asked
         # JS 없이 전환 링크(?view=)로 넘어온 경우. JS 전환은 /info/event 로 이미 셌다.
         if remembered in route_map_ab.VARIANTS and remembered != asked:
-            _count(config.data_dir, f"switch_to_{asked}", today)
+            _count(config, f"switch_to_{asked}", today)
     elif remembered in route_map_ab.VARIANTS:
         variant = remembered
     else:
         variant = secrets.choice(route_map_ab.VARIANTS)
-    _count(config.data_dir, f"view_{variant}", today)
+    _count(config, f"view_{variant}", today)
 
     resp = make_response(render_template(
         "info.html",
@@ -81,13 +82,13 @@ def info_event():
     if event not in route_map_ab.CLIENT_EVENTS:
         abort(400)
     config = current_app.config["BUSHEXA_CONFIG"]
-    _count(config.data_dir, event, get_now().date())
+    _count(config, event, get_now().date())
     return "", 204
 
 
-def _count(data_dir, event: str, today) -> None:
-    # 카운터는 부가 기능이다. 파일 오류로 페이지를 깨뜨리지 않되 반드시 로그한다.
+def _count(config, event: str, today) -> None:
+    # 카운터는 부가 기능이다. DB·파일 오류로 페이지를 깨뜨리지 않되 반드시 로그한다.
     try:
-        route_map_ab.record(route_map_ab.default_path(data_dir), event, today)
-    except OSError:
+        route_map_ab.record(route_map_ab.db_path_for(config), event, today)
+    except (OSError, sqlite3.Error):
         log.exception("route_map_ab 기록 실패: %s", event)

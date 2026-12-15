@@ -25,7 +25,7 @@ audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 | 템플릿 | 역할 |
 |---|---|
 | `templates/_base.html` | 공개 셸 — 사이드바(3그룹, `(endpoint, emoji, t(key))` 목록), 탑바 `.lang-switcher`(`?lang=ko|en`), flash, footer. 블록: `title`, `page_title`, `extra_head`, `sidebar_nav`, `sidebar_footer`, `content`, `extra_scripts` |
-| board, busno, running, unist_timetable(+`css/timetable.css`), unist_board, stops, info(+`css/info.css`), busan(+`css/busan.css`; 노포 루트는 실시간 환승표 외에 '시간표로 보는 연계(예상)' 표 — 743·753 UNIST 출발+추정 소요 → 좋은삼정병원앞, 1224 농소 출발+추정 35분, 근처 실시간 차가 있으면 실시간으로 대체, 소요는 cache-refresh 가 하루 1회 통과기록으로 만드는 `data/nopo_leg_profile.json` 실측(요일구분 표본 ≥ `BUSAN_NOPO_REAL_MIN_N`, 시간대 중앙값)을 우선하고 없으면 `constants.BUSAN_NOPO_*` 추정치로 대체, 실측 칸은 '실측' 표시), seoul, ktx(요일별 KTX 연계표, 일본 시각표형 — 열 = 열차, 행 = 역·정류장, 열차 시·종착 시각 굵게, 중간역은 도착 시각·`レ` 통과·`‖` 다른 갈래, 버스는 ① 513 직행 / ② 5001 + 진목회관 환승 두 안을 띠로 나누고 더 나은 안의 UNIST 칸을 초록, 환승 최소 시간 폼 `?ts=&tj=`(기본 5분), 역 이름 열 sticky, `css/ktx.css`), `macros/_rail_board.html`(열차 목록: `rail_table` 기본 / `rail_board` 발차 안내판 `?view=board`, `css/rail_board.css`) | `_base` 상속 |
+| board, busno, running, unist_timetable(+`css/timetable.css`), unist_board, stops, info(+`css/info.css`), busan(+`css/busan.css`; 노포 루트는 실시간 환승표 외에 '시간표로 보는 연계(예상)' 표 — 743·753 UNIST 출발+추정 소요 → 좋은삼정병원앞, 1224 농소 출발+추정 35분, 근처 실시간 차가 있으면 실시간으로 대체, 소요는 cache-refresh 가 하루 1회 통과기록으로 만드는 `data/nopo_leg_profile.json` 실측(요일구분 표본 ≥ `BUSAN_NOPO_REAL_MIN_N`, 시간대 중앙값)을 우선하고 없으면 `constants.BUSAN_NOPO_*` 추정치로 대체, 실측 칸은 '실측' 표시), seoul, ktx(요일별 KTX 연계표, 일본 시각표형 — 열 = 열차, 행 = 역·정류장, 열차 시·종착 시각 굵게, 중간역은 도착 시각·`レ` 통과·`‖` 다른 갈래, 버스는 ① 513 직행 / ② 5001 + 진목회관 환승 두 안을 띠로 나누고 더 나은 안의 UNIST 칸을 초록, 환승 최소 시간 폼 `?ts=&tj=`(기본 5분), 역 이름 열 sticky, 하단에 구간 소요 분포 표(가장 빠른·중앙값·가장 늦은, #21)와 울산역 경유 다른 버스 시간표(기점 시각, #20), `css/ktx.css`), `macros/_rail_board.html`(열차 목록: `rail_table` 기본 / `rail_board` 발차 안내판 `?view=board`, `css/rail_board.css`) | `_base` 상속 |
 | `templates/admin/_admin_base.html` | `_base` 상속, 관리자 사이드바 + 로그아웃 POST 폼 + `css/admin.css` |
 | `templates/board_lite.html` | **독립 문서**(상속 없음). `<meta http-equiv="refresh" content="15">`, `<table border=1>`, FIRST/SECOND 는 `*`/`+` 접두 |
 
@@ -67,7 +67,10 @@ audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 
 ### 3.2 글꼴
 
-- `--font-ui`: Pretendard(400/600/700, self-hosted woff2) → 시스템 한글 폰트.
+- `--font-ui`: Bushexa UI(400/600/700, self-hosted woff2) → 시스템 한글 폰트. Bushexa UI 는 Pretendard 서브셋의 이름이다(아래).
+- Bushexa UI 는 Pretendard(Copyright (c) 2021 Kil Hyung-jin, SIL OFL 1.1)의 **서브셋 woff2** 다(원본 한 굵기 약 780 KB → 약 185 KB). 범위는 KS X 1001 한글 2,350자 + ASCII + Latin-1 보충 + 일반 문장부호 + 숫자 기호(Number Forms) + 화살표 + 저장소 화면 문자열 전체(`scripts/font_subset_chars.txt`). 힌팅은 제거했고 레이아웃 기능과 저작권·라이선스 name 항목은 남겼다. **라이선스(확인한 사실)**: Pretendard LICENSE 는 SIL OFL 1.1 이고 'Pretendard'·'Source'·'Inter'·'M PLUS 1' 을 예약 글꼴 이름으로 둔다. 서브셋은 수정본이라 이 이름을 글꼴 이름으로 쓸 수 없으므로 name 표의 글꼴 이름(ID 1·3·4·6·16·17)을 "Bushexa UI" 로 바꿨다(출처 문장 ID 10, 저작권 ID 0, 라이선스 ID 13·14 는 유지). **다시 만들 때도 이름을 바꿔야 한다**(`font_subset.py build` 가 처리). 라이선스 원문과 수정 내용은 `static/vendor/fonts/OFL.txt`. 서브셋 밖 글자(예: '똠', 이모지)는 `unicode-range` 없이 `--font-ui` 의 시스템 폰트로 대체된다(`font-display: swap`).
+- 파일명은 `BushexaUI-<굵기>.<sha256 앞 8자리>.woff2` 다(PERF-03 장기 캐시 규칙). 폰트 바이트가 바뀌면 이름이 바뀌고 `style.css` 의 src 3줄이 따라 바뀐다. `build` 는 새 파일 3개 쓰기 → style.css 갱신 → 옛 파일 삭제 순으로 한다. 원본은 git 개정 `f805f8a` 의 blob 에서 읽는다.
+- **재생성 순서**: `python3 -m venv <fontenv> && <fontenv>/bin/pip install fonttools==4.69.1 brotli==1.2.1`(프로젝트 의존성 아님, 해시는 이 버전에 묶임) → `python3 scripts/font_subset.py chars` → `<fontenv>/bin/python scripts/font_subset.py build` → `<fontenv>/bin/python scripts/font_subset.py check`(누락 0 이면 종료 코드 0). 운영 중 입력되는 공지·특별시간표·외부 API 정류장 이름은 보장 범위 밖이다.
 - `--font-board`(Seoul Namsan)는 정의만 되어 있고 **사용되지 않는다**. 쓰지 않을 거면 새 참조를 만들지 말 것.
 
 ### 3.3 레이아웃·반응형
@@ -75,7 +78,7 @@ audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 - `main` 최대 폭 900px. 간격 변수는 없다(하드코딩 px).
 - 브레이크포인트: **720px** 사이드바 → off-canvas(CSS 체크박스 `#nav-toggle`), **640px** 카드 1열, **560px** `.c-present` 열 숨김, **480px** 보드 모바일 아코디언·44px 터치 타깃(`js/boardmobile.js` 의 `MOBILE_BP=480` 과 동기화), **360px** 추가 축소.
 - 다크 모드 없음. 유일한 어두운 면은 opt-in Split-flap 보드(`.dboard.flap`, `#0b0f14` 배경·`#ffb000` 글자).
-- Split-flap 모듈(`js/splitflap.js`)은 실물 솔라리 보드를 흉내 낸다: 반쪽 4겹(고정 위·아래면 + 떨어지는 윗날·내려앉는 아랫날), 고정 순서 드럼을 **앞으로만** 한 장씩 등속으로 넘김(시각 `[공백,0–9]`, 노선·행선은 보드에 나온 값 정렬). 모듈 패딩은 `--fpad`, 넘김 속도는 `--flip`(JS 가 모듈마다 ±12% 편차로 지정). 노선색은 반쪽마다 `--route` 를 따로 받으므로 배경을 `--face-*` 변수로 넘기지 말고 반쪽에 직접 쓴다.
+- Split-flap 모듈(`js/splitflap.js`)은 실물 솔라리 보드를 흉내 낸다: 반쪽 4겹(고정 위·아래면 + 떨어지는 윗날·내려앉는 아랫날), 고정 순서 드럼을 **앞으로만** 한 장씩 등속으로 넘김(시각 `[공백,0–9]`, 노선·행선은 보드에 나온 값 정렬). 모듈 패딩은 `--fpad`, 넘김 속도는 `--flip`(JS 가 모듈마다 ±12% 편차로 지정). 노선색은 반쪽마다 `--route` 를 따로 받으므로 배경을 `--face-*` 변수로 넘기지 말고 반쪽에 직접 쓴다. 15초 갱신이 플립 도중에 오면 `shown`(지금 보이는 날) 에서 새 값까지 이어 넘긴다. **출처:** 동작 모델은 [rainygirl/renkuos-rdeparture](https://github.com/rainygirl/renkuos-rdeparture)(MIT)를 참고했다(코드는 가져오지 않음). 출처는 `splitflap.js` 머리 주석, `board.credit`(Split-flap 모드의 /board 하단), README 에 표기한다.
 
 ## 4. 컴포넌트 (모두 `style.css`, 별도 표기 제외)
 
@@ -130,7 +133,7 @@ PR #6 에서 두 방식을 함께 둔다. 첫 방문에 하나를 무작위로 �
 
 **B. 노선별 정류장 목록** — `web/route_lines.py` `build_route_lines(today)`. `route_diagram` 의 경로에서 정류장만 뽑고, 시행 전 변경은 "10/3부터"/"10/2까지" 예고로 함께 보인다. 표시명은 `STOP_LABEL`, 링크는 UNIST → `/busno?bus=`, `ROUTE_MAP_STOP_LINK` → `/stops?stop_id=`(미리 선택·즉시 조회).
 
-**A/B 카운터** — `services/route_map_ab.py`, `<data_dir>/route_map_ab.json`(날짜별, `locked_update_json`, git ignore). 노출 `view_a/b` 는 서버가, 전환 `switch_to_a/b`·조작 이벤트는 `POST /info/event`(sendBeacon)로 센다. 관리자 대시보드에 방식별 노출·전환·전환율.
+**A/B 카운터** — `services/route_map_ab.py`, SQLite `route_map_ab_counter`(날짜·이벤트별, 상세는 architecture.md; 예전 `route_map_ab.json` 은 이관 뒤 백업). 노출 `view_a/b` 는 서버가, 전환 `switch_to_a/b`·조작 이벤트는 `POST /info/event`(sendBeacon)로 센다. 관리자 대시보드에 방식별 노출·전환·전환율.
 
 - 텍스트(`VIA_STOPS`, `info.html` 표·배너)는 날짜 게이트가 없으므로 "10/3부터"처럼 문구에 시행일을 적는다.
 - 테스트: `tests/web/test_route_diagram.py`(지도 규칙·지리·날짜 게이트·철도·상호작용 속성), `tests/web/test_route_map_page.py`(목록·A/B·`/stops` 미리 선택·관리자 표).

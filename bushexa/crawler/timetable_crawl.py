@@ -26,7 +26,13 @@ from pathlib import Path
 import requests
 
 from bushexa import fileio
-from bushexa.data.constants import EXTRA_TIMETABLE_BUSES, EXTRA_TRACKED_ROUTES, ROUTEID
+from bushexa.data.constants import (
+    EXTRA_TIMETABLE_BUSES,
+    EXTRA_TRACKED_ROUTES,
+    ROUTEID,
+    VIA_STATION_LOOP_BUSES,
+    VIA_STATION_ROUTES,
+)
 from bushexa.data.timetable import timetable_dir
 
 logger = logging.getLogger("bushexa.crawler.timetable_crawl")
@@ -100,6 +106,7 @@ def _busno_directions() -> dict[str, list[tuple[str, str, int]]]:
     같은 busno의 route_id를 정렬해 더 작은 쪽을 direction 1, 다른 쪽을 2로 둔다.
     """
     extra = {rid: v for rid, v in EXTRA_TRACKED_ROUTES.items() if v[0] in EXTRA_TIMETABLE_BUSES}
+    extra.update(VIA_STATION_ROUTES)
     by_bus: dict[str, list[tuple[str, str]]] = {}
     for route_id, value in {**ROUTEID, **extra}.items():
         busno, departure = value[0], value[2]
@@ -107,13 +114,14 @@ def _busno_directions() -> dict[str, list[tuple[str, str, int]]]:
     result: dict[str, list[tuple[str, str, int]]] = {}
     for busno, infos in by_bus.items():
         infos.sort(key=lambda x: x[0])
-        result[busno] = [(rid, dep, 1 if i == 0 else 2) for i, (rid, dep) in enumerate(infos)]
+        loop = busno in VIA_STATION_LOOP_BUSES   # 순환 노선은 BIS 방향 3 하나
+        result[busno] = [(rid, dep, 3 if loop else 1 if i == 0 else 2) for i, (rid, dep) in enumerate(infos)]
     return result
 
 
 def crawl_all_timetables(client, *, vacation: bool = False, out_dir=None,
                          on_progress=None, days=(0, 1, 2), attempts: int = 3,
-                         sleep=_time.sleep) -> dict[str, Path]:
+                         only=None, sleep=_time.sleep) -> dict[str, Path]:
     """전 노선 시간표를 재크롤해 ``{busno}.json`` 들(UNIST 5개 + 5001)을 atomic하게 기록한다. {busno: path} 반환.
 
     노선 단위 격리(ADR-013 결정 2): 한 노선의 *수집* 실패는 로그 후 다음 노선으로 계속하고,
@@ -128,6 +136,8 @@ def crawl_all_timetables(client, *, vacation: bool = False, out_dir=None,
     failed: dict[str, Exception] = {}
 
     for busno, route_info in directions.items():
+        if only is not None and busno not in only:   # 일부 노선만 갱신(새 노선 추가 때 기존 파일을 건드리지 않는다)
+            continue
         table: dict[str, dict[str, list[str]]] = {}
         try:
             for week in days:
