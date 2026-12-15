@@ -44,6 +44,35 @@ def test_parse_trains_bad_time_raises():
         parse_trains(data)
 
 
+def test_parse_trains_unset_time_is_none_but_bad_date_raises():
+    """시각 자리가 999999(미정)인 열차는 오류가 아니라 시각 None 으로 파싱하고, 날짜 자리가 틀리면 여전히 ParseError."""
+    item = {"trainno": "01896", "traingradename": "무궁화호", "depplacename": "태화강", "arrplacename": "부전",
+            "depplandtime": "20261216065200", "arrplandtime": "20261216999999"}
+    trains = parse_trains({"response": {"body": {"totalCount": 1, "items": {"item": item}}}})
+    assert trains[0].dep_at == datetime(2026, 12, 16, 6, 52, tzinfo=KST) and trains[0].arr_at is None
+    bad = dict(item, depplandtime="20261399999999")
+    with pytest.raises(ParseError):
+        parse_trains({"response": {"body": {"totalCount": 1, "items": {"item": bad}}}})
+
+
+@responses.activate
+def test_fetch_trains_keeps_day_and_puts_unset_time_train_last(caplog):
+    """한 열차의 시각이 999999 여도 그날 조회 전체를 버리지 않는다. 그 열차는 시각 None 으로 맨 뒤에 두고 열차번호를 경고로 남긴다(PM-018)."""
+    data = _load("route_taehwagang_bujeon.json")
+    items = data["response"]["body"]["items"]["item"]
+    dropped = items[3]
+    dropped["arrplandtime"] = dropped["arrplandtime"][:8] + "999999"
+    client = TrainInfoClient("key")
+    responses.add(responses.GET, client.url, json=data)
+    with caplog.at_level("WARNING", logger="bushexa.api_clients.tago_rail"):
+        trains = client.fetch_trains("NAT750726", "NAT750046", date(2026, 9, 30))
+    assert len(trains) == 23
+    assert trains[-1].train_no == str(dropped["trainno"]) and trains[-1].arr_at is None
+    assert all(t.arr_at is not None for t in trains[:-1])
+    assert [t.dep_at for t in trains[:-1]] == sorted(t.dep_at for t in trains[:-1])
+    assert "시각 미정" in caplog.text and str(dropped["trainno"]) in caplog.text
+
+
 @responses.activate
 def test_fetch_trains_dedupes_upstream_duplicate_row():
     """열차정보가 같은 열차를 도착 1분 차이로 두 번 줘도(totalCount 24) 불완전 오류 없이 고유 23편을 돌려준다."""

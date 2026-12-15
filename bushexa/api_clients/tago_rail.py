@@ -12,6 +12,13 @@
   페이지를 지킨다. 두 경우 모두 (식별키) 중복 제거 + ``totalCount`` 도달까지 페이지를 넘기고,
   끝내 모자라면 ``ParseError`` 로 올려 부분 결과가 저장되지 않게 한다.
 - 지하철 시각은 ``HHMMSS`` 문자열이고 해당 없음은 ``"0"`` 이다.
+
+실측 이상동작(2026-12-15 운영 로그):
+- 열차정보가 일부 열차의 시각 자리에 ``999999`` 를 준다(``20261216999999`` — 태화강→부전과
+  정차역 후보 남창, 12-16~18 조회). 그 의미는 확인하지 못했다. 그 열차만 시각 미정(None)
+  으로 두고 열차번호와 함께 경고한다 — 서비스가 목록에서 제외하거나 정차역을 모름으로 둔다. 예전에는
+  이 한 행 때문에 그 날짜 조회 전체가 ``ParseError`` 로 버려졌다(PM-018). 다른 형식 오류는 여전히
+  ``ParseError`` 다.
 """
 from __future__ import annotations
 
@@ -31,6 +38,8 @@ _SUBWAY_URL = "https://apis.data.go.kr/1613000/SubwayInfo/GetSubwaySttnAcctoSchd
 
 _ROWS = 500
 _MAX_PAGES = 10
+# 열차정보 시각(YYYYMMDDHHMMSS)의 시각 자리 미정 표시(모듈 설명 참고).
+_UNSET_TIME = "999999"
 
 
 @dataclass(frozen=True)
@@ -39,8 +48,8 @@ class Train:
     grade: str             # traingradename (예: KTX, KTX-산천(A-type), KTX-이음, ITX-마음, 무궁화호)
     dep_station: str
     arr_station: str
-    dep_at: datetime       # KST aware
-    arr_at: datetime       # KST aware (자정을 넘기면 다음 날)
+    dep_at: datetime | None   # KST aware. 시각 자리가 999999(미정)이면 None — 쓰는 쪽이 거르거나 모름 처리
+    arr_at: datetime | None   # KST aware (자정을 넘기면 다음 날). 미정이면 None
     adult_charge: int | None
 
 
@@ -57,12 +66,15 @@ class MetroStopTime:
     direction: str         # U 상행 / D 하행
 
 
-def _parse_plan_time(value) -> datetime:
-    """``YYYYMMDDHHMMSS``(문자열 또는 정수) → KST aware datetime."""
+def _parse_plan_time(value) -> datetime | None:
+    """``YYYYMMDDHHMMSS``(문자열 또는 정수) → KST aware datetime. 시각 자리가 ``999999`` 면 None(미정)."""
     s = str(value).strip()
     if len(s) != 14 or not s.isdigit():
         raise ParseError(f"열차 시각 형식 오류: {value!r}")
     try:
+        if s[8:] == _UNSET_TIME:
+            datetime.strptime(s[:8], "%Y%m%d")   # 날짜 자리는 여전히 검사한다
+            return None
         return datetime.strptime(s, "%Y%m%d%H%M%S").replace(tzinfo=KST)
     except ValueError as exc:
         raise ParseError(f"열차 시각 형식 오류: {value!r}") from exc
@@ -162,7 +174,11 @@ class TrainInfoClient:
         self.timeout = resolve_api_timeout(timeout)
 
     def fetch_trains(self, dep_id: str, arr_id: str, day: date) -> list[Train]:
-        """``day`` 에 ``dep_id`` → ``arr_id`` 로 가는 열차 전체(출발시각순)."""
+        """``day`` 에 ``dep_id`` → ``arr_id`` 로 가는 열차 전체(출발시각순).
+
+        시각 미정(999999) 열차는 시각이 None 인 채 맨 뒤에 둔다. 목록에서 제외할지, 정차역을 모름으로
+        둘지는 쓰는 쪽(``services.rail_timetable``)이 정한다.
+        """
         def fetch_page(page: int) -> dict:
             return get_tago_json(self.url, self.api_key, {
                 "_type": "json", "numOfRows": _ROWS, "pageNo": page,
@@ -171,7 +187,15 @@ class TrainInfoClient:
             }, timeout=self.timeout)
 
         trains = _collect_pages(fetch_page, parse_trains, lambda t: (t.train_no, t.dep_at))
-        return sorted(trains, key=lambda t: t.dep_at)
+        known = sorted((t for t in trains if t.dep_at is not None and t.arr_at is not None),
+                       key=lambda t: t.dep_at)
+        unset = [t for t in trains if t.dep_at is None or t.arr_at is None]
+        if unset:
+            def hm(at):
+                return "미정" if at is None else at.strftime("%H:%M")
+            logger.warning("시각 미정(999999) 열차 %d편 %s→%s %s: %s", len(unset), dep_id, arr_id, day,
+                           ", ".join(f"{t.train_no}(출발 {hm(t.dep_at)}·도착 {hm(t.arr_at)})" for t in unset))
+        return known + unset
 
 
 class SubwayInfoClient:

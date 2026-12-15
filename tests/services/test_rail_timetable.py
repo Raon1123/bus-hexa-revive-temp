@@ -233,3 +233,41 @@ def test_refresh_trains_reports_progress_per_lookup(tmp_path):
                    days=1, on_progress=events.append)
     trains = [e for e in events if e["stage"] == "trains"]
     assert len(trains) == len(RAIL_PAIRS) and not any(e["ok"] for e in trains)
+
+
+def test_refresh_trains_skips_unset_time_train_without_failing_the_day(tmp_path):
+    """시각 미정(999999 → None) 열차가 섞여도 그 날짜는 실패가 아니고, 그 열차만 빼고 저장한다(PM-018)."""
+    from bushexa.services.rail_timetable import pair_key
+
+    class _WithUnset(_TrainClient):
+        def fetch_trains(self, dep, arr, d):
+            base = datetime(d.year, d.month, d.day, 23, 0, tzinfo=KST)
+            return super().fetch_trains(dep, arr, d) + [Train("99999", "무궁화호", "태화강", "부전", base, None, 0)]
+
+    path = tmp_path / "rail.json"
+    summary = refresh_trains(_WithUnset(), path, clock=_Clock(TODAY), days=1)
+    assert summary.failed == []
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    day = saved["trains"]["pairs"][pair_key(UL, BS)]["dates"][TODAY.date().isoformat()]
+    assert len(day["trains"]) == 20 and all(t["no"] != "99999" for t in day["trains"])
+
+
+def test_stop_map_marks_unset_arrival_as_unknown_not_passing():
+    """후보역 도착 시각이 미정인 열차는 정차역을 None(모름)으로 둔다 — 그 역을 통과한다고 기록하지 않는다(PM-017·PM-018)."""
+    from bushexa.services.rail_timetable import _fetch_stop_map
+
+    d = date(2026, 12, 16)
+    t0 = datetime(2026, 12, 16, 6, 0, tzinfo=KST)
+    t1 = datetime(2026, 12, 16, 7, 0, tzinfo=KST)
+
+    class _Client:
+        def fetch_trains(self, dep, arr, day):
+            if arr == "C1":
+                return [Train("1", "무궁화호", "태화강", "C1", t0, t0 + timedelta(minutes=20), 0),
+                        Train("2", "무궁화호", "태화강", "C1", t1, None, 0)]
+            return [Train("1", "무궁화호", "태화강", "C2", t0, t0 + timedelta(minutes=40), 0),
+                    Train("2", "무궁화호", "태화강", "C2", t1, t1 + timedelta(minutes=40), 0)]
+
+    smap = _fetch_stop_map(_Client(), "DEP", ["C1", "C2"], d)
+    assert smap[t0.isoformat()] == [{"name": "C1", "arr": "06:20"}, {"name": "C2", "arr": "06:40"}]
+    assert smap[t1.isoformat()] is None
