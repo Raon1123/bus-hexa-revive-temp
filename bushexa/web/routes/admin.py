@@ -316,7 +316,8 @@ def logout() -> Response:
 @login_required
 def dashboard() -> str:
     config = current_app.config["BUSHEXA_CONFIG"]
-    ab = route_map_ab.summary(route_map_ab.default_path(config.data_dir), get_now().date())
+    ab = route_map_ab.summary(route_map_ab.db_path_for(config), get_now().date(),
+                              legacy_json=route_map_ab.default_path(config.data_dir))
     return render_template("admin/dashboard.html", route_map_ab=ab)
 
 

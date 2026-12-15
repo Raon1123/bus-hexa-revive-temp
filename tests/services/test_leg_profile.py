@@ -70,7 +70,7 @@ def test_profile_roundtrip_from_tsv(tmp_path):
                              legs={"deokha_unist": (R, A, B)})
     assert prof["period"] == ["2026-05-04", "2026-05-08"]
     leg = prof["legs"]["deokha_unist"]["by_day"]
-    assert leg["0"]["all"] == {"n": 4, "p10": 61.0, "p50": 61.0, "p90": 61.0}
+    assert leg["0"]["all"] == {"n": 4, "min": 61.0, "p10": 61.0, "p50": 61.0, "p90": 61.0, "max": 61.0}
     save_profile(tmp_path / "p.json", prof)
     assert load_profile(tmp_path / "p.json") == prof
     assert load_profile(tmp_path / "missing.json") is None

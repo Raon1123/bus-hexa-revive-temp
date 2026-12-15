@@ -14,7 +14,7 @@ from bushexa.crawler.timetable_crawl import (
     crawl_route_day,
 )
 
-BUSNOS = {"513", "713", "743", "753", "1115", "5001", "1224"}   # 5001·1224: 수집 전용(EXTRA_TIMETABLE_BUSES)
+BUSNOS = {"513", "713", "743", "753", "1115", "5001", "1224", "523", "318", "314", "413", "543"}   # 5001·1224·523 등: 수집 전용(EXTRA_TIMETABLE_BUSES·VIA_STATION_ROUTES)
 
 
 class FakeTimetableClient:
@@ -28,7 +28,10 @@ class FakeTimetableClient:
     def fetch_timetable_page(self, route_no, day_of_week, *, page=1, rows=50):
         self.requested.append((str(route_no), day_of_week, page))
         if page == 1:
-            return list(self._rows), self._total
+            # 순환 노선(413·543)은 BIS 방향 3 — 방향 1 행을 방향 3 으로도 내려 준다(다른 노선은 무시).
+            loop_rows = ([TimetableRow(r.time, 3) for r in self._rows if r.direction == 1]
+                         if str(route_no) in ("413", "543") else [])
+            return list(self._rows) + loop_rows, self._total
         return [], self._total
 
 
@@ -194,3 +197,20 @@ def test_1224_directions_map_to_nongso_and_nopo_origins(tmp_path):
     crawl_all_timetables(client, out_dir=tmp_path)
     data = json.loads((tmp_path / "1224.json").read_text(encoding="utf-8"))
     assert data["0"] == {"농소": ["05:30"], "노포": ["06:15"]}
+
+
+def test_busno_directions_maps_via_station_routes_and_loop_buses():
+    """523 은 방향 1·2(작은 route_id=방향 1)로, 순환 413·543 은 방향 3 한 줄로 매핑된다."""
+    from bushexa.crawler.timetable_crawl import _busno_directions
+    d = _busno_directions()
+    assert d["523"] == [("196000434", "명촌", 1), ("196000435", "삼남", 2)]
+    assert d["413"] == [("196000379", "율리", 3)]
+    assert d["543"] == [("196000439", "덕하", 3)]
+
+
+def test_crawl_all_timetables_only_limits_buses(tmp_path):
+    """only 를 주면 지정한 노선 파일만 쓴다 — 새 노선을 더할 때 기존 시간표를 덮지 않는다."""
+    client = FakeTimetableClient([TimetableRow("05:00", 1), TimetableRow("06:00", 2)])
+    written = crawl_all_timetables(client, out_dir=tmp_path, only={"523"}, sleep=lambda s: None)
+    assert set(written) == {"523"}
+    assert {p.name for p in tmp_path.iterdir()} == {"523.json"}

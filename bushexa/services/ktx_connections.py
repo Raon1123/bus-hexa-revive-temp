@@ -11,11 +11,14 @@ from bushexa.data.constants import (
     KTX_5001_FROM_STATION,
     KTX_5001_TO_STATION,
     KTX_CONNECT_DESTS,
+    KTX_LEG_SPREAD_LEGS,
     KTX_JINMOK_IN_FEEDERS,
     KTX_JINMOK_OUT_FEEDERS,
     KTX_IN_513_ORIGIN,
     KTX_OUT_513_ORIGIN,
     RAIL_ULSAN,
+    VIA_STATION_LOOP_BUSES,
+    VIA_STATION_ROUTES,
 )
 from bushexa.domain.ktx_connect import (
     ConnectTable,
@@ -119,3 +122,38 @@ def build_connect_table(config, today: datetime.date, holiday_set: set[str], *,
     table = build(day, ref, dest=dest, train_day=train_day, bus_times=bus_times, profile=profile,
                   pair=(dep_id, arr_id), timetables=timetables, transfers=transfers)
     return table, errors, profile
+
+
+def build_via_buses(config, today: datetime.date, holiday_set: set[str], day: int) -> list[dict]:
+    """울산역을 지나면서 진목회관·사연에 서는 다른 버스의 시간표(기점 시각) — 화면 하단 참고 구역용.
+
+    [{busno, loop, legs: [{key, label, times}]}] 를 번호순으로 돌려준다. 파일이 없거나 키가 없는 방향은
+    times=[] 로 두어 화면이 '시간표 없음'을 보이게 한다(빈 결과로 오류를 숨기지 않는다).
+    시각은 모두 기점(key) 출발 시각이며 UNIST·진목회관·울산역 통과 시각이 아니다.
+    """
+    provider = timetable_provider_for(config, today, holiday_set)
+    by_bus: dict[str, list[dict]] = {}
+    for _rid, (busno, label, key) in VIA_STATION_ROUTES.items():
+        try:
+            times = list(provider(busno, day, key))
+        except (FileNotFoundError, KeyError):
+            times = []
+        by_bus.setdefault(busno, []).append({"key": key, "label": label, "times": times})
+    return [{"busno": b, "loop": b in VIA_STATION_LOOP_BUSES, "legs": legs}
+            for b, legs in sorted(by_bus.items())]
+
+
+def leg_spread_rows(profile: dict | None, day: int) -> list[dict]:
+    """구간 소요 분포 표(분): 가장 빠른(min)·중앙값(p50)·가장 늦은(max)과 표본 수(n), 하위·상위 10% 지점(p10·p90).
+
+    프로필에 min·max 가 없으면(옛 프로필) 그 칸만 None 으로 두어 화면이 '–' 를 보이게 한다. 해당 요일 표본이 없는 구간은 뺀다.
+    """
+    rows: list[dict] = []
+    for name in KTX_LEG_SPREAD_LEGS:
+        leg = ((profile or {}).get("legs") or {}).get(name) or {}
+        s = ((leg.get("by_day") or {}).get(str(day)) or {}).get("all")
+        if not s:
+            continue
+        rows.append({"key": name, "n": s.get("n"), "min": s.get("min"), "p10": s.get("p10"),
+                     "p50": s.get("p50"), "p90": s.get("p90"), "max": s.get("max")})
+    return rows

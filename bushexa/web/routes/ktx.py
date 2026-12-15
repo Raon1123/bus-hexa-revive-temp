@@ -17,7 +17,7 @@ from flask import Blueprint, current_app, render_template, request
 from bushexa.data.constants import KTX_CONNECT_DESTS, KTX_TRANSFER_MAX_MIN
 from bushexa.domain.ktx_connect import DAYS, DIRECTIONS, Transfers, split_blocks
 from bushexa.services.holiday_service import read_effective_holidays
-from bushexa.services.ktx_connections import build_connect_table
+from bushexa.services.ktx_connections import build_connect_table, build_via_buses, leg_spread_rows
 from bushexa.services.ktx_settings import KtxSettingsStore, default_ktx_settings_path
 from bushexa.time_utils import KSTClock, get_weekday
 
@@ -56,8 +56,9 @@ def ktx_page() -> str:
 
     table, errors, profile = build_connect_table(
         config, today, holiday_set, direction=direction, dest=dest, day=day, transfers=transfers)
+    via_buses = build_via_buses(config, today, holiday_set, day)
     return render_template(
-        "ktx.html", table=table, blocks=split_blocks(table.rows, table.direction), errors=errors,
+        "ktx.html", via_buses=via_buses, spread=leg_spread_rows(profile, day), table=table, blocks=split_blocks(table.rows, table.direction), errors=errors,
         profile=profile, today_day=today_day, transfer_max=KTX_TRANSFER_MAX_MIN,
         dests=tuple(KTX_CONNECT_DESTS), days=DAYS,
     )

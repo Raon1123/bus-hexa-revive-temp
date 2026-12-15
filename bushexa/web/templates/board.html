@@ -31,6 +31,11 @@
      hx-swap="innerHTML">
     {% include "partial/board_table.html" %}
 </div>
+
+{# Credit: Split-flap 모드일 때만 보인다(splitflap.js 가 hidden 토글). #}
+<p class="dboard-credit" id="dboard-credit" hidden>
+    <a href="https://github.com/rainygirl/renkuos-rdeparture" target="_blank" rel="noopener">{{ t('board.credit') }}</a>
+</p>
 {% endblock %}
 
 {% block extra_scripts %}

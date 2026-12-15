@@ -15,7 +15,7 @@
 
 from __future__ import annotations
 
-import json
+import sqlite3
 from datetime import date
 
 import pytest
@@ -54,15 +54,16 @@ def test_route_lines_upcoming_notes():
 
 def test_counter_record_and_summary(tmp_path):
     """이벤트를 날짜별로 누적하고, 방식별 노출·전환·전환율(전환/노출)을 낸다."""
-    path = route_map_ab.default_path(tmp_path / "data")
+    path = tmp_path / "ab.db"
     d = date(2026, 10, 1)
     for ev in ["view_a"] * 4 + ["view_b"] * 2 + ["switch_to_b", "map_stop"]:
         route_map_ab.record(path, ev, d)
     route_map_ab.record(path, "view_b", date(2026, 9, 1))  # 최근 7일 밖
     with pytest.raises(ValueError):
         route_map_ab.record(path, "hack", d)
-    data = json.loads(path.read_text(encoding="utf-8"))
-    assert data["2026-10-01"] == {"view_a": 4, "view_b": 2, "switch_to_b": 1, "map_stop": 1}
+    with sqlite3.connect(path) as c:
+        rows = dict(c.execute("SELECT event, n FROM route_map_ab_counter WHERE day='2026-10-01'"))
+    assert rows == {"view_a": 4, "view_b": 2, "switch_to_b": 1, "map_stop": 1}
     a, b = route_map_ab.summary(path, d)["arms"]
     assert a["recent"] == {"views": 4, "switches": 1, "rate": 0.25}
     assert b["recent"] == {"views": 2, "switches": 0, "rate": 0.0}
@@ -75,12 +76,10 @@ def app(app_config_test):
 
 
 def _counts(app) -> dict:
-    data_dir = app.config["BUSHEXA_CONFIG"].data_dir
-    data = json.loads(route_map_ab.default_path(data_dir).read_text(encoding="utf-8"))
-    out: dict = {}
-    for day in data.values():
-        for k, v in day.items():
-            out[k] = out.get(k, 0) + v
+    config = app.config["BUSHEXA_CONFIG"]
+    with sqlite3.connect(route_map_ab.db_path_for(config)) as c:
+        out = {ev: n for ev, n in c.execute(
+            "SELECT event, SUM(n) FROM route_map_ab_counter GROUP BY event")}
     return out
 
 

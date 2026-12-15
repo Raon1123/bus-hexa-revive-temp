@@ -71,6 +71,12 @@
     background: #1f2430; color: #fff; cursor: pointer;
 }
 
+/* 울산역 경유 다른 버스 시간표(기점 시각) */
+.ktx-via details { margin: 0.4rem 0; border: 1px solid #d0d4dc; border-radius: 6px; padding: 0.3rem 0.6rem; background: #fff; }
+.ktx-via summary { cursor: pointer; font-weight: 600; }
+.ktx-via-times { display: flex; flex-wrap: wrap; gap: 0.2rem 0.55rem; margin: 0.3rem 0 0.6rem; font-variant-numeric: tabular-nums; font-size: 0.88rem; }
+.ktx-via-head { margin: 0.5rem 0 0.1rem; font-size: 0.85rem; color: #444; }
+
 @media (max-width: 600px) {
     .ktx-sheet { font-size: 0.8rem; }
     .ktx-sheet th[scope="row"] { min-width: 6.5rem; font-size: 0.74rem; }

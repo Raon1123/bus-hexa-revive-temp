@@ -361,3 +361,7 @@ docker compose -f docker/compose.yaml exec app sqlite3 /app/data/bushexa.db '.ta
 docker compose -f docker/compose.yaml build --no-cache
 uv lock   # uv.lock 재생성이 필요한 경우
 ```
+
+## 크레딧 (Credits)
+
+- Split-flap 출발 보드(`/board` 의 Split-flap 모드)의 기계식 플립 동작 모델은 rainygirl 의 [renkuos-rdeparture](https://github.com/rainygirl/renkuos-rdeparture)(MIT License)를 참고했습니다. 코드는 가져오지 않고 DOM/CSS 로 새로 구현했습니다.

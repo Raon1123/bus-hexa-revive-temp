@@ -94,14 +94,20 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `ktx_leg_profile.candidate.json` / `.prev.json` (관리자 재계산 후보·이전 값), `rail_crawl_*`·`ktx_profile_*` 잡 메타·진행 | admin_rail, recrawl_job | atomic / locked | ignore |
 | `ktx_settings.json` (연계표 환승 최소 시간 기본값 0~30분) | services/ktx_settings (`/admin/rail`) | atomic | 미추적 |
 | `crawl_settings.json` (폴링 주기 3~600s) | services/crawl_settings | atomic | 미추적 |
-| `route_map_ab.json` `{"YYYY-MM-DD": {event: count}}` (노선도 A/B 노출·전환) | services/route_map_ab | locked | ignore |
+| `route_map_ab.json` `{"YYYY-MM-DD": {event: count}}` (예전 A/B 카운터. 이관 뒤에는 읽지도 쓰지도 않는 백업) | services/route_map_ab (기동·관리자 요약 조회 때 1회 이관) | — | ignore |
 | `notices.json` 기한형 공지 (표시 기간·시행일·대상 화면/노선). 없거나 깨지면 seed `bushexa/data/notices.seed.json` | services/notices, `/admin/notices` | **locked_update_json** | 미추적 |
 | `audit_log.json`, `admin_lockout.json`, `timetable_crawl_job.json` | audit_log, admin, recrawl_job | **locked_update_json** | 미추적 |
 | `govtrack_state.json`, `govtrack_status.json`, `arrival_status.json` | crawler/state, *_status | atomic | 미추적(런타임) |
 | `logs.tsv` | crawler/daemon (FileHandler append) | append | **추적(주의)** |
 | `manager_password.txt` (Argon2id 해시) | services/auth | atomic | **ignore — 절대 커밋 금지** |
+| `route_map_ab.db*` (database_url 이 SQLite 파일이 아닐 때만 쓰는 A/B 카운터 DB) | services/route_map_ab | WAL | ignore |
 | `bushexa.db*`, `timetable_backup/`, `debug/`(운영 DB 스냅샷) | db, timetable_editor, debug-running | — | ignore |
 
+- **A/B 카운터는 SQLite 테이블**이다([services/route_map_ab.py](../../bushexa/services/route_map_ab.py)): `route_map_ab_counter(day, event, n, PK(day,event))` + 이관 표시 `route_map_ab_meta`. DB 는 `database_url` 의 SQLite 파일이고(인메모리·PostgreSQL 이면 `<data_dir>/route_map_ab.db`), 웹이 이 테이블에 쓴다. 기록은 `INSERT … ON CONFLICT DO UPDATE SET n = n + 1` 한 문장(WAL, `synchronous=NORMAL`, `busy_timeout=1000`)이라 /info 요청 경로에서 fsync·전체 파일 재작성이 없다. 전원 차단 시 마지막 몇 commit 은 사라질 수 있다(노출 카운터라 허용). 실패하면 로그만 남기고 삼킨다(`info._count`).
+  - **쓰기 연결 캐시**: 워커 프로세스마다 쓰기 연결 하나를 `(pid, 경로)` 키로 프로세스 수명 동안 캐시한다(`route_map_ab._conns`). 요청마다 열고 닫으면 마지막 연결을 닫을 때 WAL 체크포인트가 돌아 약 261 ms 가 걸리고 유지 연결은 0.02 ms 라서 캐시를 택했다. 동기(sync) gunicorn 워커(프로세스당 요청 1건씩 처리)를 전제로 한 설계이며, 스레드 워커로 바꾸면 연결 공유(`check_same_thread=False`)를 다시 검토해야 한다. 캐시에는 카운트·요약 값이 아니라 파일 핸들만 있으므로 I-3(웹 상태를 프로세스 메모리에 두지 않음)의 취지(워커 간 공유되지 않는 상태)와 충돌하지 않는다는 해석이며, 근거 선례는 [5.1 캐시](#51-캐시)의 board_support read 연결 캐시([PM-010](../refactor/postmortems/PM-010-read-connection-cache-cold-start-and-test-leak.md))다. 테스트 격리는 `tests/conftest.py` 의 `close_connections` 픽스처가 맡는다.
+  - **테이블 생성 시점**: 앱 기동(`create_app`)에서 `CREATE TABLE IF NOT EXISTS`, 그리고 기록 때 "no such table" 이면 테이블만 다시 만든다(안전망, 이관은 안 함). 보존 기간(400일)보다 오래된 행은 기동 때 지우고, 요약은 그 기간 안의 행만 읽는다. 운영 DB 는 재시작만으로 반영되며 마이그레이션 명령은 없다.
+  - **JSON 이력 이관**: `ensure_counter_store` 가 `BEGIN IMMEDIATE` 안에서 `route_map_ab_meta` 의 `legacy_json_migrated` 표시를 확인하고, 없을 때만 `route_map_ab.json` 값을 `n = n + excluded.n` 으로 더한 뒤 표시를 남긴다(워커 동시 기동에도 한 번). 이후 JSON 은 백업으로만 남는다. JSON 이 깨져 이관이 실패하면 로그만 남기고 완료 표시 없이 테이블 값만 읽으므로 관리자 대시보드는 열리고, 파일을 고치면 다음 기동·조회 때 이관된다. 배포 전제: 재시작이 워커 전체를 교체한다(배포 중 옛 코드 워커가 JSON 에 쓴 값은 반영되지 않는다).
+  - **알려진 한계**: 크롤러가 같은 DB 에 쓰는 동안 기록이 busy_timeout(1초)까지 기다릴 수 있고(꼬리 지연), 만료되면 그 1회 카운트는 유실되어 `route_map_ab 기록 실패` 로그만 남는다. 둘 다 받아들인 사항이다.
 - 백업 화이트리스트([services/backup.py](../../bushexa/services/backup.py)): `holidays.json`, `special_timetables.json`, `via_overrides.json`, `crawl_settings.json`, `notices.json`, `ktx_settings.json`, `timetable/special/**`. `notices.json` 은 복구 때 항목 단위까지 검증한다.
 - `bushexa/web/static/data/changelog.json` 은 **시드(fallback)** 이며 2025-08 이후 갱신되지 않았다. 변경이력은 `data/changelog.json` 을 고친다.
 
@@ -123,6 +129,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 ### 5.1 캐시
 
 - **read 연결 캐시** — `services/board_support.py` 의 `_READ_CONN_CACHE`(URL 키, `SELECT 1` 생존 확인, 첫 연결 시 `create_schema`). 테스트는 autouse 픽스처로 매번 `_reset_read_connections()`([PM-010](../refactor/postmortems/PM-010-read-connection-cache-cold-start-and-test-leak.md)).
+- **A/B 카운터 쓰기 연결 캐시** — `services/route_map_ab._conns`((pid, 경로) 키, 파일 핸들만 보관, 이유는 §4 A/B 카운터 항목). 테스트는 conftest 의 `close_connections` 로 닫는다.
 - **시간표 캐시** — `data/timetable.py`, (mtime_ns, size) 서명, 원자 교체 시 자동 무효화. 복사본(list)을 반환하므로 호출자가 변형해도 안전.
 - **stop_cache** — 정류장 화면용 in-memory 10s TTL.
 - **CompositeLocationClient 도착정보 캐시** — 8s, 단일 락(TAGO 동시 장애 시 울산 fallback 쇄도 방지).
