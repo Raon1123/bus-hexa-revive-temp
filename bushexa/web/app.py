@@ -12,11 +12,16 @@ create_app(config) -> Flask
 from __future__ import annotations
 
 import hmac
+import os
+import re
 import secrets
 import time
 from pathlib import Path
 
 from flask import Flask, g, redirect, request, session, url_for
+from flask.sessions import SecureCookieSessionInterface
+from flask_compress import Compress
+from werkzeug.security import safe_join
 
 from bushexa.config import AppConfig
 from bushexa.logging_setup import setup_logging
@@ -26,6 +31,10 @@ from bushexa.time_utils import get_now
 from bushexa.web.timing import record, server_timing_header
 
 _HERE = Path(__file__).parent
+
+# PERF-03: 내용 해시가 파일명에 든 폰트(<이름>.<해시 8자리>.woff2)는 URL 이 곧 버전이다.
+_HASHED_FONT_RE = re.compile(r"\.[0-9a-f]{8}\.woff2$")
+_IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
 
 
 def create_app(config: AppConfig) -> Flask:
@@ -77,6 +86,9 @@ def create_app(config: AppConfig) -> Flask:
     # GET-only, and CSRF is for state-changing admin POSTs only.
     @app.before_request
     def _seed_csrf_token() -> None:
+        # 정적 요청은 session 을 읽기만 해도 Flask 가 Vary: Cookie 를 붙이므로 먼저 건너뛴다(PERF-03).
+        if request.endpoint == "static":
+            return
         if "csrf_token" not in session:
             session["csrf_token"] = secrets.token_urlsafe(32)
 
@@ -182,6 +194,9 @@ def create_app(config: AppConfig) -> Flask:
     # This is done in after_request so we always return a response object.
     @app.after_request
     def _persist_lang(response):
+        # 정적 응답에는 lang 쿠키·Vary 를 붙이지 않는다(PERF-03).
+        if request.endpoint == "static":
+            return response
         q = request.args.get("lang", "")
         if q in SUPPORTED_LANGS:
             response.set_cookie(
@@ -195,6 +210,53 @@ def create_app(config: AppConfig) -> Flask:
         response.vary.add("Accept-Language")
         return response
 
+    # --- 정적 URL 버전(PERF-03) --------------------------------------
+    # url_for('static') 에 파일 mtime 정수를 v 로 붙인다. 요청마다 os.stat — 메모리 캐시 금지
+    # (규칙 4, 운영은 bind-mount 라 파일이 재시작 없이 바뀐다).
+    def _static_file_version(filename: str) -> int | None:
+        """정적 파일의 현재 버전(mtime 정수). 없거나 경로 이탈이면 None. 요청마다 os.stat."""
+        path = safe_join(app.static_folder, str(filename))
+        if path is None:
+            return None
+        try:
+            return int(os.stat(path).st_mtime)
+        except OSError:
+            return None
+
+    @app.url_defaults
+    def _version_static_urls(endpoint, values) -> None:
+        if endpoint != "static" or "v" in values or "filename" not in values:
+            return
+        version = _static_file_version(values["filename"])
+        if version is not None:
+            values["v"] = version
+
+    # v 가 현재 파일 mtime 과 같거나 해시 폰트명인 정적 200/304 응답만 immutable 1년(PERF-02 §0).
+    # Set-Cookie 가 붙은 응답은 공유 캐시에 저장되면 안 되므로 제외한다. 그 밖은 Werkzeug 기본(no-cache+ETag).
+    @app.after_request
+    def _static_cache_headers(response):
+        if request.endpoint == "static" and response.status_code in (200, 304):
+            if response.headers.getlist("Set-Cookie"):
+                return response
+            filename = (request.view_args or {}).get("filename", "")
+            v = request.args.get("v", "")
+            if (
+                (v.isascii() and v.isdigit() and str(_static_file_version(filename)) == v)
+                or _HASHED_FONT_RE.search(filename)
+            ):
+                response.headers["Cache-Control"] = _IMMUTABLE_CACHE
+        return response
+
+    # 세션 쿠키는 after_request 가 모두 끝난 뒤 save_session 에서 붙는다. 그 시점에 Set-Cookie 가 있는
+    # 정적 응답의 immutable 을 재검증 헤더로 되돌린다(after_request 에서 session 을 읽으면 Vary: Cookie 가 붙는다).
+    class _NoImmutableWithCookieInterface(SecureCookieSessionInterface):
+        def save_session(self, app_, session_, response):
+            super().save_session(app_, session_, response)
+            if response.headers.getlist("Set-Cookie") and "immutable" in response.headers.get("Cache-Control", ""):
+                response.headers["Cache-Control"] = "no-cache"
+
+    app.session_interface = _NoImmutableWithCookieInterface()
+
     # --- Server-Timing 응답 헤더 (perf 진단) ----------------------------
     # 라우트/도메인이 span()으로 누적한 구간 + 전체(total)를 직렬화해 헤더로 노출.
     # 브라우저 DevTools Network → 요청 → Timing → "Server Timing" 에서 확인.
@@ -206,6 +268,46 @@ def create_app(config: AppConfig) -> Flask:
         header = server_timing_header()
         if header:
             response.headers["Server-Timing"] = header
+        return response
+
+    # --- 응답 압축 (PERF-02) -----------------------------------------------
+    # gzip 만(단계 6, 500 B 이상, 대상 6형식). 프로세스 메모리 캐시 없음(규칙 4).
+    # COMPRESS_STREAMS=True: send_file 응답(style.css·htmx.min.js)이 is_streamed 로 판정되므로 False 면
+    # 정적 파일이 압축되지 않는다. SSE 는 형식 목록에 text/event-stream 이 없고 아래 가드로도 건너뛴다.
+    app.config.update(
+        COMPRESS_ALGORITHM="gzip",
+        COMPRESS_ALGORITHM_STREAMING="gzip",
+        COMPRESS_LEVEL=6,
+        COMPRESS_MIN_SIZE=500,
+        COMPRESS_MIMETYPES=[
+            "text/html", "text/css", "application/javascript", "text/javascript",
+            "image/svg+xml", "application/json",
+        ],
+        COMPRESS_EVALUATE_CONDITIONAL_REQUEST=True,
+        COMPRESS_CACHE_KEY=None,
+        COMPRESS_CACHE_BACKEND=None,
+        COMPRESS_REGISTER=False,
+        COMPRESS_STREAMS=True,
+    )
+    compress = Compress(app)
+
+    # after_request 는 등록의 역순으로 실행된다. 이 훅은 가장 마지막에 등록하므로 앱 수준 after_request 훅 가운데 가장 먼저 실행된다
+    # (블루프린트 훅과 after_this_request 는 그보다 먼저 실행된다):
+    # 본문을 바꾸는 훅은 없고, _emit_server_timing 보다 앞이라 Server-Timing 에 압축 시간이 들어가며,
+    # 이후 훅(_static_cache_headers·_persist_lang)이 압축된 응답의 헤더를 그대로 다룬다.
+    @app.after_request
+    def _compress_response(response):
+        if response.mimetype == "text/event-stream" or response.headers.get("X-Accel-Buffering") == "no":
+            return response
+        # 206 은 Content-Range 가 원본 바이트 기준이라 압축하면 본문과 어긋난다.
+        # 표현이 Accept-Encoding 에 따라 달라지므로 Vary 는 붙인다.
+        if response.status_code == 206:
+            response.vary.add("Accept-Encoding")
+            return response
+        response = compress.after_request(response)
+        # 압축된 표현은 바이트 범위 요청의 기준이 될 수 없으므로 Accept-Ranges 를 알리지 않는다.
+        if response.headers.get("Content-Encoding") == "gzip":
+            response.headers.pop("Accept-Ranges", None)
         return response
 
     # --- Root redirect --------------------------------------------------
