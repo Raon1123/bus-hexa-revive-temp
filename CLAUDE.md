@@ -76,6 +76,5 @@ archive/        Streamlit 레거시 (수정 대상 아님)
 | 관리자 비밀번호 해시가 git 이력에 남아 있음 — 다음 배포 때 운영자가 비밀번호 교체 | PM-013, README.txt |
 | 수정(PM-016) 이전 로그 파일에 API 키가 남아 있음 — 배포 때 1회 정리 | PM-016 §6.2 |
 | 울산 도착정보 호출 실패가 "도착 버스 없음"으로 캐시·표시됨 | api-usage §4 |
-| `/unist` HTMX 자동 갱신이 첫 교체 후 멈춤 | ui-design §7 |
 | `BUSHEXA_ARRIVAL_POLL_SECONDS` 가 CLI 기본값에 가려 무효 | api-usage §4 |
 | 새 DB `/lite` 회귀 테스트 없음 | PM-009 |

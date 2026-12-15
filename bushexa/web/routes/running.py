@@ -4,6 +4,7 @@ GET /running?route_id=&date=
 
 도메인 호출: bushexa.domain.running.parse_runs + build_running_grid
 DB 접근: bushexa.db.repo.BusLogRepo.get_by_route(route_id, day=date)
+DB 연결: board_support.get_read_connection 재사용(워커별 캐시, PM-010). 공유 연결이라 BusLogRepo(owns_conn=False).
 DB 연결 실패 → 500 아님, 사용자 친화 메시지 (F05 §1).
 잘못된 date 형식 → 경고 + 기본값(어제).
 """
@@ -16,8 +17,8 @@ from datetime import date
 from flask import Blueprint, current_app, render_template, request
 
 from bushexa.data.constants import ROUTEID, STOP_IDS, TRACKED_ROUTES
-from bushexa.db.connection import create_connection
 from bushexa.db.repo import BusLogRepo
+from bushexa.services.board_support import get_read_connection
 from bushexa.domain.running import build_running_grid, parse_runs
 from bushexa.time_utils import KSTClock
 
@@ -82,8 +83,8 @@ def running_page() -> str:
     db_error: str | None = None
     try:
         config = current_app.config["BUSHEXA_CONFIG"]
-        conn = create_connection(config.database_url)
-        with BusLogRepo(conn) as repo:
+        conn = get_read_connection(config.database_url)
+        with BusLogRepo(conn, owns_conn=False) as repo:
             timelog_rows = repo.get_by_route(route_id, day=target_date)
         runs = parse_runs(timelog_rows, route_id)
         grid = build_running_grid(runs, stops_order)
