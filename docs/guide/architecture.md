@@ -110,7 +110,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `ktx_settings.json` (연계표 환승 최소 시간 기본값 0~30분) | services/ktx_settings (`/admin/rail`) | atomic | 미추적 |
 | `crawl_settings.json` (폴링 주기 3~600s) | services/crawl_settings | atomic | 미추적 |
 | `route_map_ab.json` `{"YYYY-MM-DD": {event: count}}` (예전 A/B 카운터. 이관 뒤에는 읽지도 쓰지도 않는 백업) | services/route_map_ab (기동·관리자 요약 조회 때 1회 이관) | — | ignore |
-| `notices.json` 기한형 공지 (표시 기간·시행일·대상 화면/노선). 없거나 깨지면 seed `bushexa/data/notices.seed.json` | services/notices, `/admin/notices` | **locked_update_json** | 미추적 |
+| `notices.json` 기한형 공지(공지 이미지는 `notice_images/` 에 내용 해시 이름으로 저장, `/notice-image/<name>` 으로 서빙, 백업 번들에는 미포함) (표시 기간·시행일·대상 화면/노선). 없거나 깨지면 seed `bushexa/data/notices.seed.json` | services/notices, `/admin/notices` | **locked_update_json** | 미추적 |
 | `audit_log.json`, `admin_lockout.json`, `timetable_crawl_job.json` | audit_log, admin, recrawl_job | **locked_update_json** | 미추적 |
 | `govtrack_state.json`, `govtrack_status.json`, `arrival_status.json` | crawler/state, *_status | atomic | 미추적(런타임) |
 | `logs.tsv` | crawler/daemon (FileHandler append) | append | **추적(주의)** |

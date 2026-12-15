@@ -71,6 +71,7 @@ from bushexa.services.crawl_settings import (
 )
 from bushexa.services.log_reader import LogTailReader, LOG_SOURCES, STANDARD_LEVELS
 from bushexa.services.notices import (
+    IMAGE_MAX_BYTES,
     KINDS as NOTICE_KINDS,
     LINK_ENDPOINTS as NOTICE_LINKS,
     SURFACES as NOTICE_SURFACES,
@@ -1024,6 +1025,28 @@ def _notice_from_form(form) -> dict:
     }
 
 
+def _notice_image_from_request(store: NoticeStore, existing: dict | None, form, files) -> tuple[dict | None, str | None]:
+    """폼의 이미지 입력 → (image 항목 또는 None, 이번 요청에서 새로 저장한 파일 이름).
+
+    새 파일을 올리면 교체, '이미지 삭제'를 고르면 제거, 아니면 기존 이미지를 유지한다.
+    설명(alt)은 항상 폼 값을 쓴다. 기존 이미지 이름은 폼이 아니라 저장된 항목에서 가져온다(조작 방지).
+    """
+    alt = {"ko": form.get("image_alt_ko", ""), "en": form.get("image_alt_en", "")}
+    upload = files.get("image")
+    new_name = None
+    if upload is not None and upload.filename:
+        if (request.content_length or 0) > IMAGE_MAX_BYTES + 512 * 1024:
+            raise NoticeError(f"이미지는 {IMAGE_MAX_BYTES // (1024 * 1024)}MB 를 넘을 수 없습니다.")
+        new_name = store.save_image(upload.read(IMAGE_MAX_BYTES + 1))
+        return {"file": new_name, "alt": alt}, new_name
+    if form.get("remove_image") == "1":
+        return None, None
+    old = (existing or {}).get("image") or {}
+    if old.get("file"):
+        return {"file": old["file"], "alt": alt}, None
+    return None, None
+
+
 @bp.get("/notices")
 @login_required
 def notices_index() -> str:
@@ -1070,13 +1093,20 @@ def notices_index() -> str:
 def notices_save() -> Response:
     """공지 추가 또는 같은 ID 수정."""
     original_id = (request.form.get("original_id") or "").strip() or None
+    store = _notice_store()
+    new_image = None
     try:
-        saved = _notice_store().upsert(_notice_from_form(request.form), original_id=original_id)
+        raw = _notice_from_form(request.form)
+        existing = store.get(original_id or raw["id"])
+        raw["image"], new_image = _notice_image_from_request(store, existing, request.form, request.files)
+        saved = store.upsert(raw, original_id=original_id)
     except NoticeError as exc:
+        store.discard_image_if_unused(new_image)      # 저장에 실패하면 방금 올린 파일을 남기지 않는다
         flash(f"저장하지 못했습니다: {exc}", "error")
         return redirect(url_for("admin.notices_index", edit=original_id))
     _audit("notices.save", id=saved["id"], original_id=original_id, kind=saved["kind"],
-           show_until=saved["show_until"], effective_from=saved["effective_from"])
+           show_until=saved["show_until"], effective_from=saved["effective_from"],
+           image=(saved.get("image") or {}).get("file"))
     flash(f"공지 '{saved['id']}' 를 저장했습니다.", "success")
     return redirect(url_for("admin.notices_index"))
 

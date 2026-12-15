@@ -43,6 +43,7 @@ live 로 이관되고, 그 뒤로는 live 만 쓴다(seed 와 달라진 항목�
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import logging
 import re
 import threading
@@ -50,7 +51,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable
 
-from bushexa.fileio import locked_update_json, read_json
+from bushexa.fileio import atomic_write_bytes, locked_update_json, read_json
 from bushexa.time_utils import KST
 
 log = logging.getLogger("bushexa.services.notices")
@@ -89,6 +90,28 @@ _DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")
 _ROUTE_RE = re.compile(r"^[0-9A-Za-z-]{1,10}$")
 _PLACEHOLDER_RE = re.compile(r"\{(date|dow)\}")
 _MAX_TEXT = 500
+
+# ── 첨부 이미지 ─────────────────────────────────────────────────────────
+# 업로드 파일은 <data_dir>/notice_images/ 에 내용 해시 이름으로 저장하고 /notice-image/<name> 으로 서빙한다.
+# 확장자는 파일 이름이 아니라 **내용(매직 바이트)** 으로 정한다. SVG 는 스크립트를 품을 수 있어 받지 않는다.
+IMAGE_MAX_BYTES = 3 * 1024 * 1024
+IMAGE_EXTS: tuple[str, ...] = ("png", "jpg", "gif", "webp")
+IMAGE_MIMES: dict[str, str] = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}
+IMAGE_NAME_RE = re.compile(r"^[0-9a-f]{32}\.(png|jpg|gif|webp)$")
+IMAGES_DIRNAME = "notice_images"
+
+
+def detect_image_ext(data: bytes) -> str | None:
+    """매직 바이트로 이미지 형식을 판별한다. 허용 형식이 아니면 None."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return None
 _YEAR_MIN, _YEAR_MAX = 2000, 2100
 _PRIORITY_MIN, _PRIORITY_MAX = -1000, 1000
 
@@ -155,6 +178,8 @@ class Notice:
     link: str | None = None
     priority: int = 0
     enabled: bool = True
+    image: str | None = None                  # notice_images/ 안의 파일 이름
+    image_alt: dict[str, str] = field(default_factory=dict)
 
     def status(self, now: _dt.datetime) -> str:
         """'disabled' | 'scheduled' | 'active' | 'expired'."""
@@ -206,6 +231,8 @@ class RenderedNotice:
     text: str
     link: str | None      # surface 이름. 템플릿이 LINK_ENDPOINTS 로 url_for 한다.
     phase: str | None
+    image: str | None = None
+    image_alt: str = ""
 
 
 # ── 검증 ────────────────────────────────────────────────────────────────
@@ -249,6 +276,18 @@ def _priority(value: Any) -> int:
     if not (_PRIORITY_MIN <= p <= _PRIORITY_MAX):
         raise NoticeError(f"우선순위는 {_PRIORITY_MIN}~{_PRIORITY_MAX} 사이여야 합니다.")
     return p
+
+
+def _image(value: Any) -> dict | None:
+    """``{"file": "<32 hex>.<ext>", "alt": {"ko": ..., "en": ...}}`` → 정규화. 없으면 None."""
+    if not value:
+        return None
+    if not isinstance(value, dict):
+        raise NoticeError("image 는 {\"file\": ..., \"alt\": {...}} 형식이어야 합니다.")
+    name = str(value.get("file") or "").strip()
+    if not IMAGE_NAME_RE.match(name):
+        raise NoticeError("이미지 파일 이름이 올바르지 않습니다.")
+    return {"file": name, "alt": _texts(value.get("alt"), required=False)}
 
 
 def validate(entry: Any) -> dict:
@@ -303,7 +342,9 @@ def validate(entry: Any) -> dict:
     if not isinstance(enabled, bool):
         raise NoticeError("enabled 는 true/false 여야 합니다.")
 
-    return {
+    image = _image(entry.get("image"))
+
+    clean = {
         "id": nid,
         "kind": kind,
         "routes": routes,
@@ -317,6 +358,9 @@ def validate(entry: Any) -> dict:
         "priority": _priority(entry.get("priority")),
         "enabled": enabled,
     }
+    if image is not None:           # 이미지가 없는 항목은 예전 저장 형식 그대로 둔다
+        clean["image"] = image
+    return clean
 
 
 def to_notice(clean: dict) -> Notice:
@@ -334,6 +378,8 @@ def to_notice(clean: dict) -> Notice:
         link=clean["link"],
         priority=clean["priority"],
         enabled=clean["enabled"],
+        image=(clean.get("image") or {}).get("file"),
+        image_alt=dict((clean.get("image") or {}).get("alt") or {}),
     )
 
 
@@ -430,6 +476,46 @@ class NoticeStore:
         self.live_path = Path(live_path)
         self.seed_path = Path(seed_path) if seed_path is not None else None
 
+    # ── 이미지 ──
+    @property
+    def images_dir(self) -> Path:
+        return self.live_path.parent / IMAGES_DIRNAME
+
+    def image_path(self, name: str) -> Path | None:
+        """저장된 이미지의 경로. 이름 형식이 틀리거나 파일이 없으면 None."""
+        if not IMAGE_NAME_RE.match(name or ""):
+            return None
+        p = self.images_dir / name
+        return p if p.is_file() else None
+
+    def save_image(self, data: bytes) -> str:
+        """이미지 바이트를 검사해 저장하고 파일 이름을 돌려준다. 같은 내용은 같은 파일."""
+        if not data:
+            raise NoticeError("빈 이미지 파일입니다.")
+        if len(data) > IMAGE_MAX_BYTES:
+            raise NoticeError(f"이미지는 {IMAGE_MAX_BYTES // (1024 * 1024)}MB 를 넘을 수 없습니다.")
+        ext = detect_image_ext(data)
+        if ext is None:
+            raise NoticeError("PNG, JPEG, GIF, WebP 이미지만 올릴 수 있습니다.")
+        name = f"{hashlib.sha256(data).hexdigest()[:32]}.{ext}"
+        target = self.images_dir / name
+        if not target.exists():
+            self.images_dir.mkdir(parents=True, exist_ok=True)
+            atomic_write_bytes(target, data)
+        return name
+
+    def discard_image_if_unused(self, name: str | None) -> bool:
+        """어떤 공지도 가리키지 않는 이미지 파일을 지운다. 지우면 True."""
+        if not name or not IMAGE_NAME_RE.match(name):
+            return False
+        if any((e.get("image") or {}).get("file") == name for e in self.load_entries()):
+            return False
+        try:
+            (self.images_dir / name).unlink()
+        except OSError:
+            return False
+        return True
+
     # ── 읽기 ──
     def _seed_entries(self) -> list[dict]:
         if self.seed_path is None:
@@ -515,14 +601,22 @@ class NoticeStore:
                 entries.append(clean)
             return clean
 
-        return self._mutate(fn)
+        old = self.get(target)
+        saved = self._mutate(fn)
+        if old is not None and (old.get("image") or {}).get("file") != (saved.get("image") or {}).get("file"):
+            self.discard_image_if_unused((old.get("image") or {}).get("file"))
+        return saved
 
     def remove(self, notice_id: str) -> bool:
         def fn(entries: list[dict]) -> bool:
             before = len(entries)
             entries[:] = [e for e in entries if e["id"] != notice_id]
             return len(entries) != before
-        return bool(self._mutate(fn))
+        old = self.get(notice_id)
+        removed = bool(self._mutate(fn))
+        if removed and old is not None:
+            self.discard_image_if_unused((old.get("image") or {}).get("file"))
+        return removed
 
     def set_enabled(self, notice_id: str, enabled: bool) -> bool:
         def fn(entries: list[dict]) -> bool:
@@ -560,6 +654,7 @@ def select_notices(notices: Iterable[Notice], *, surface: str, now: _dt.datetime
     picked.sort(key=_sort_key)
     return [
         RenderedNotice(id=n.id, kind=n.kind, text=n.render_text(now, lang),
-                       link=n.link, phase=n.phase(now))
+                       link=n.link, phase=n.phase(now), image=n.image,
+                       image_alt=n.image_alt.get(lang) or n.image_alt.get("ko", ""))
         for n in picked
     ]
