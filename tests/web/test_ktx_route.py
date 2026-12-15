@@ -117,9 +117,45 @@ def test_leg_spread_rows_show_min_median_max_and_blank_for_old_profile():
     from bushexa.services.ktx_connections import leg_spread_rows
     new = {"legs": {"unist_station": {"by_day": {"0": {"all": {"n": 9, "min": 12.0, "p10": 14.0, "p50": 16.0, "p90": 19.0, "max": 30.0}}}}}}
     old = {"legs": {"unist_station": {"by_day": {"0": {"all": {"n": 9, "p10": 14.0, "p50": 16.0, "p90": 19.0}}}}}}
-    assert leg_spread_rows(new, 0) == [{"key": "unist_station", "n": 9, "min": 12.0, "p10": 14.0, "p50": 16.0, "p90": 19.0, "max": 30.0}]
+    assert leg_spread_rows(new, 0) == [{"key": "unist_station", "n": 9, "min": 12.0, "p10": 14.0, "p50": 16.0, "p90": 19.0, "max": 30.0, "few": True}]
     assert leg_spread_rows(old, 0)[0]["min"] is None and leg_spread_rows(old, 0)[0]["p50"] == 16.0
     assert leg_spread_rows(new, 1) == [] and leg_spread_rows(None, 0) == []
+
+
+def test_leg_spread_rows_mark_few_samples_below_threshold():
+    """#21 표기 규칙: 요일구분 표본이 KTX_LEG_SPREAD_MIN_N 미만이면 few=True, 그 이상이면 False(경계값 포함)."""
+    from bushexa.data.constants import KTX_LEG_SPREAD_MIN_N
+    from bushexa.services.ktx_connections import leg_spread_rows
+
+    def rows(n):
+        stats = {"n": n, "min": 10.0, "p10": 11.0, "p50": 12.0, "p90": 13.0, "max": 40.0}
+        return leg_spread_rows({"legs": {"unist_station": {"by_day": {"0": {"all": stats}}}}}, 0)
+
+    assert rows(KTX_LEG_SPREAD_MIN_N - 1)[0]["few"] is True
+    assert rows(KTX_LEG_SPREAD_MIN_N)[0]["few"] is False
+
+
+def test_ktx_page_hides_extremes_for_few_samples(client):
+    """표본이 적은 구간은 가장 빠른·가장 늦은 값과 10% 지점을 숨기고(–) 안내를 붙인다. 표본이 충분하면 그대로 보인다. ko·en 모두."""
+    from bushexa.data.constants import KTX_LEG_SPREAD_MIN_N
+    from bushexa.web.i18n import translate
+    c, data = client
+    profile = _profile()
+
+    def put(n):
+        stats = {"n": n, "min": 3.7, "p10": 9.1, "p50": 15.0, "p90": 21.3, "max": 88.8}
+        profile["legs"]["unist_station"]["by_day"] = {d: {"all": stats, "hours": {}} for d in "012"}
+        atomic_write_json(data / "ktx_leg_profile.json", profile)
+
+    put(KTX_LEG_SPREAD_MIN_N - 1)
+    for lang in ("ko", "en"):
+        html = c.get(f"/ktx?lang={lang}").get_data(as_text=True)
+        assert "88.8" not in html and "3.7" not in html and "21.3" not in html
+        assert translate("ktx.spread.few", lang, n=KTX_LEG_SPREAD_MIN_N) in html
+    put(KTX_LEG_SPREAD_MIN_N)
+    html = c.get("/ktx?lang=ko").get_data(as_text=True)
+    assert "88.8" in html and "3.7" in html and "9.1~21.3" in html
+    assert translate("ktx.spread.few", "ko", n=KTX_LEG_SPREAD_MIN_N) not in html
 
 
 def test_ktx_page_shows_spread_table_when_profile_present(client):

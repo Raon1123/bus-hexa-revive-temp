@@ -457,6 +457,9 @@ KTX_LEG_PROXIES = {
 # /ktx 하단 '구간 소요 분포' 표에 보일 구간(가장 빠른·중앙값·가장 늦은). 이슈 #21.
 KTX_LEG_SPREAD_LEGS = ("deokha_unist", "unist_station", "samnam_station", "station_unist",
                        "l5001_station_jinmok", "l5001_jinmok_station")
+# 위 표에서 가장 빠른·가장 늦은 값과 하위·상위 10% 지점을 보이는 최소 표본(요일구분 n). 미달이면 중앙값과
+# 표본 수만 보인다 — 최솟값·최댓값은 표본이 적으면 한두 건의 극단값이 그대로 드러난다(#21 표기 규칙).
+KTX_LEG_SPREAD_MIN_N = 20
 KTX_LEG_REAL_MIN_N = 20                   # 요일구분 표본이 이만큼 모이면 근사 대신 실측 구간을 쓴다
 KTX_5001 = "5001"
 KTX_5001_FROM_STATION = "울산역"          # 시간표 키: 울산역 → 꽃바위(진목회관 시내 방면에 섬)

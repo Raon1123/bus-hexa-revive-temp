@@ -98,13 +98,13 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 
 | 파일 | 소유 모듈 | 쓰기 방식 | git |
 |---|---|---|---|
-| `timetable/<노선>.json` `{"0"/"1"/"2": {출발지: ["HH:MM"]}}` (UNIST 5노선 + 수집 전용 5001·1224) | data/timetable, crawler/timetable_crawl | atomic | **추적** |
+| `timetable/<노선>.json` `{"0"/"1"/"2": {출발지: ["HH:MM"]}}` (UNIST 5노선 + 수집 전용 5001·1224 + 울산역 경유 시간표 전용 523·318·314·413·543 — `constants.VIA_STATION_ROUTES`, `TRACKED_ROUTES` 밖이라 통과 기록은 없음, #20) | data/timetable, crawler/timetable_crawl | atomic | **추적** |
 | `timetable/special/<edition>/<노선>.json`, `special_timetables.json` | services/special_timetable | atomic | 미추적 |
 | `changelog.json` `[{"date","description"}]` (오래된 순) | services/changelog_editor | atomic | **추적** |
 | `holidays.json`(관리자 지정) / `holiday_cache.json`(API 캐시) | holiday_editor / holiday_service | atomic | 미추적 |
 | `via_overrides.json` | via_editor | atomic | 미추적 |
 | `rail_timetable.json` `{"trains": {"pairs": {"<출발>-<도착>": {"dates": {"YYYY-MM-DD": {"trains", "suspect"}}}}}, "metro": {"schedules": {"<역>:<U/D>:<01/02/03>": {"times"}}}}` | services/rail_timetable (cache-refresh·`crawl-rail`) | **locked_update_json** | ignore(런타임) |
-| `ktx_leg_profile.json` `{"period", "sources", "legs": {구간: {"by_day": {"0/1/2": {"all", "hours": {H: {n,p10,p50,p90}}}}}}}` (513 구간 소요, /ktx 입력) | services/leg_profile (CLI `build-leg-profile`, `/admin/rail` 후보→적용) | atomic | **추적** |
+| `ktx_leg_profile.json` `{"period", "sources", "legs": {구간: {"by_day": {"0/1/2": {"all", "hours": {H: {n,min,p10,p50,p90,max}}}}}}}` (513 구간 소요, /ktx 입력. `min`·`max` 는 #21 부터 — 저장소 파일은 2026-09-30 생성분이라 아직 없고, 화면은 그 칸을 '–' 로 둔다) | services/leg_profile (CLI `build-leg-profile`, `/admin/rail` 후보→적용) | atomic | **추적** |
 | `nopo_leg_profile.json` (같은 형식, 743·753·1224 → 좋은삼정병원앞 소요 실측, /busan 노포 연계 입력) | services/nopo_profile (cache-refresh 하루 1회, 기록 없으면 기존 파일 유지) | atomic | ignore |
 | `ktx_leg_profile.candidate.json` / `.prev.json` (관리자 재계산 후보·이전 값), `rail_crawl_*`·`ktx_profile_*` 잡 메타·진행 | admin_rail, recrawl_job | atomic / locked | ignore |
 | `ktx_settings.json` (연계표 환승 최소 시간 기본값 0~30분) | services/ktx_settings (`/admin/rail`) | atomic | 미추적 |
@@ -186,7 +186,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `BUSHEXA_TIMETABLE_DIR` | `data/timetable` | 테스트·실험 시 격리용 |
 | `MANAGER_PASSWORD` | 없음 | 관리자 비밀번호 override |
 
-CLI: `serve`, `crawl-once --route RID [--dry-run]`, `crawl-loop`, `arrival-loop`, `cache-refresh-loop`, `init-db [--reset]`, `crawl-timetable [--vacation]`, `debug-running --route --date [--db 스냅샷] [-v]`(운행 재구성 진단, config 불필요 — 운영 DB 스냅샷은 `data/debug/` 에 두며 ignore 됨). 데몬은 SIGTERM/SIGINT 로 정상 종료하고 역할별 로그 파일(`bushexa.log`, `bushexa-crawl.log`, `bushexa-arrival.log`, `bushexa-cache.log`)을 쓴다.
+CLI: `serve`, `crawl-once --route RID [--dry-run]`, `crawl-loop`, `arrival-loop`, `cache-refresh-loop`, `init-db [--reset]`, `crawl-timetable [--vacation] [--only 번호 …]`(`--only` 는 지정 노선만 받아 다른 시간표 파일을 덮지 않음), `build-leg-profile [--tsv 파일 …] [--db URL] [--out 경로]`, `debug-running --route --date [--db 스냅샷] [-v]`(운행 재구성 진단, config 불필요 — 운영 DB 스냅샷은 `data/debug/` 에 두며 ignore 됨). 데몬은 SIGTERM/SIGINT 로 정상 종료하고 역할별 로그 파일(`bushexa.log`, `bushexa-crawl.log`, `bushexa-arrival.log`, `bushexa-cache.log`)을 쓴다.
 
 ## 8. ADR 현행성
 
