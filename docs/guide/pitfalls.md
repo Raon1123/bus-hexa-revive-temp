@@ -56,6 +56,7 @@ audience: 이 저장소에서 코드를 고치는 모든 사람·AI 세션 — �
 | 운영 반영은 코드만 바뀌어도 **`down` → `up -d --build`**. `restart app` 에 기대지 않는다 | 운영 podman-compose 에서 `restart app` 후에도 새 페이지(/ktx)가 반영되지 않았고 down/up 으로 해결됐다(2026-09-30) | README.txt, change-playbooks §6 |
 | 운영 podman-compose 명령에는 `CONTAINERS_CONF_OVERRIDE=$PWD/containers.conf` 를 붙인다 | rootless podman 이 keyring 을 만들다 EDQUOT("Disk quota exceeded")로 기동이 막힌다 | `containers.conf` 머리 주석 |
 | compose 의 Dockerfile 경로는 `docker/Dockerfile`. 바꾸면 CI docker-build 잡이 잡는다 | 경로 변경이 커밋 메시지에 없이 섞여 들어가 혼선 | PM-012 §4 |
+| gunicorn 동작(접근 로그 파일, 워커)을 로컬에서 시험하려면 `uv sync --all-extras` 로 `prod` extra(gunicorn)를 깐다 | `uv sync` 만 한 worktree 에서 `bushexa serve` 가 조용히 Werkzeug 로 폴백해 접근 로그 파일이 안 생긴 것처럼 보였고, gunicorn 테스트는 skip 됐다(2026-12-15) | pyproject `prod`, Dockerfile `--all-extras` |
 | 컨테이너는 root 로 돈다. `data/`·`logs/` 의 런타임 파일은 root 소유다 | 호스트에서 편집·삭제 시 권한 오류 | architecture §2 |
 | 배포 번들은 README.txt "번들 생성" 절차대로 만들고 그 시크릿 검사 grep 출력이 비어야 한다 | 시크릿이 번들로 새어 나간다 | PM-013 |
 | 번들은 병합된 origin/master 를 깨끗하게 체크아웃한 트리로 만들고, 추적 안 되는 `bushexa/web/static/media/`(로고)가 들었는지 본다 | 작업 폴더로 만든 4.2.0 에는 커밋 안 된 수정이 섞였고, 깨끗한 트리로 처음 만든 4.2.1 에는 로고가 빠져 `apply-bus-tar.sh` 의 rsync --delete 가 서버 로고를 지울 뻔했다(2026-12-15) | #45, README.txt |

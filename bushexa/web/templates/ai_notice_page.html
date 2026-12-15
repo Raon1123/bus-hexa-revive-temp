@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+{# /ai-notice — web/routes/bot_policy.py. style.css·웹폰트 없이 브라우저 기본 글꼴로 안내문만 낸다. #}
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, noarchive">
+    <title>Bus HeXA - Notice to AI tools</title>
+</head>
+<body>
+{% include "partial/ai_notice.html" %}
+<p><a href="{{ url_for('board.departure_board') }}">Bus HeXA</a></p>
+</body>
+</html>

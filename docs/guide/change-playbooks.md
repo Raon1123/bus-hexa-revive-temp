@@ -99,8 +99,9 @@ curl -sf http://localhost:8017/lite >/dev/null && echo OK
 ```
 
 - [ ] 서버의 `.env`, `secret/`, `data/`, `logs/` 는 덮어쓰지 않는다.
-- [ ] 위 순서를 한 번에: `build-bus-tar.sh` 번들을 배포 루트 밖에 풀고 `<번들>/apply-bus-tar.sh <배포 루트>`(먼저 `DRY_RUN=1`). 백업, `bushexa/` 교체(rsync --delete), 바뀐 빌드 파일, `data/` 는 `ktx_leg_profile.json` 만 덮고 나머지는 서버에 없을 때만, down/up, crawl-rail, 응답 확인까지 한다. 적용 전에 `pc logs app 2>&1 | grep HeadlessChrome > logs/headless-before-<시각>.log`(down 때 사라짐), 적용 뒤 `scripts/check_scrape_decoy.sh`. 자세한 절차는 README.txt "갱신할 때".
-- [ ] 자동 브라우저 교란 확인만: 배포 루트에서 `scripts/check_scrape_decoy.sh`(배포 전 로그 집계만은 `STATS_ONLY=1`).
+- [ ] 위 순서를 한 번에: `build-bus-tar.sh` 번들을 배포 루트 밖에 풀고 `<번들>/apply-bus-tar.sh <배포 루트>`(먼저 `DRY_RUN=1`). 백업, `bushexa/` 교체(rsync --delete), 바뀐 빌드 파일, `data/` 는 `ktx_leg_profile.json` 만 덮고 나머지는 서버에 없을 때만, down/up, crawl-rail, 응답 확인까지 한다. 접근 로그 파일(`logs/access-*.log`)이 없는 4.3.0 이전 버전에서 올릴 때는 적용 전에 `pc logs app > logs/container-before-<시각>.log 2>&1`(down 때 사라짐), 적용 뒤 `scripts/check_scrape_decoy.sh`. 자세한 절차는 README.txt "갱신할 때".
+- [ ] 자동 브라우저·AI 에이전트 교란, robots.txt·noindex·숨김 안내 확인과 AI 요청 집계: 배포 루트에서 `scripts/check_scrape_decoy.sh`(로그 집계만은 `STATS_ONLY=1`). 집계는 `logs/access-*.log`, 없으면 컨테이너 로그.
+- [ ] gunicorn 경로(접근 로그 파일 등)를 로컬에서 시험할 때는 `uv sync --all-extras` — `uv sync` 만 하면 gunicorn(`prod` extra)이 없어 `serve` 가 Werkzeug 로 폴백한다.
 - [ ] 번들은 README.txt "번들 생성": 병합된 origin/master 를 깨끗하게 체크아웃한 worktree 로 `build-bus-tar.sh`(저장소 밖)를 돌리고 시크릿 검사 grep 이 비어야 한다. 추적 안 되는 `bushexa/web/static/media/hexaLogo.ico` 가 들었는지 본다(#45).
 - [ ] 새 콘텐츠 파일(예: `data/ktx_leg_profile.json`, `data/timetable/5001.json`)은 그 파일만 서버 `data/` 에 놓는다(`apply-bus-tar.sh` 는 서버에 없는 파일만 놓는다). `data/` 를 통째로 덮으면 서버가 재크롤·관리자 편집한 시간표·changelog 가 되돌아간다.
 - [ ] 스키마 변경이 있으면 `init-db` 는 멱등이지만, 기존 데이터에 UNIQUE 인덱스 생성 실패 같은 경우가 있으니 로그를 확인한다.

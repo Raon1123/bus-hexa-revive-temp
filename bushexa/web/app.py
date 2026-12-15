@@ -27,6 +27,7 @@ from bushexa.config import AppConfig
 from bushexa.logging_setup import setup_logging
 from bushexa.services.stop_name_dict import get_stop_names
 from bushexa.web.i18n import SUPPORTED_LANGS, lang_url, localize_stop, resolve_lang, translate
+from bushexa.web.scrape_guard import notice_key
 from bushexa.time_utils import get_now
 from bushexa.web.timing import record, server_timing_header
 
@@ -35,6 +36,12 @@ _HERE = Path(__file__).parent
 # PERF-03: 내용 해시가 파일명에 든 폰트(<이름>.<해시 8자리>.woff2)는 URL 이 곧 버전이다.
 _HASHED_FONT_RE = re.compile(r"\.[0-9a-f]{8}\.woff2$")
 _IMMUTABLE_CACHE = "public, max-age=31536000, immutable"
+
+# 세션 쿠키·lang 쿠키·Vary: Cookie 를 붙이지 않는 endpoint. 정적 파일과 공지 이미지(PERF-03),
+# 그리고 사람이 아닌 클라이언트가 읽는 robots.txt·AI 안내 페이지(routes/bot_policy.py).
+_NO_COOKIE_ENDPOINTS = frozenset({
+    "static", "notices.notice_image", "bot_policy.robots", "bot_policy.ai_notice",
+})
 
 
 def create_app(config: AppConfig) -> Flask:
@@ -88,7 +95,7 @@ def create_app(config: AppConfig) -> Flask:
     def _seed_csrf_token() -> None:
         # 정적 요청은 session 을 읽기만 해도 Flask 가 Vary: Cookie 를 붙이므로 먼저 건너뛴다(PERF-03).
         # 공지 이미지도 immutable 로 나가므로 같은 이유로 세션 쿠키를 붙이지 않는다.
-        if request.endpoint in ("static", "notices.notice_image"):
+        if request.endpoint in _NO_COOKIE_ENDPOINTS:
             return
         if "csrf_token" not in session:
             session["csrf_token"] = secrets.token_urlsafe(32)
@@ -145,6 +152,20 @@ def create_app(config: AppConfig) -> Flask:
             "lang_url": lambda code: lang_url(request, code),
         }
 
+    # --- AI 안내 주소(web/scrape_guard.notice_key) ------------------------
+    # _base.html 의 숨김 안내 끝에 적는 /ai-notice?k=<발급 분-서명>. 렌더할 때마다 계산한다(상태 없음).
+    app.jinja_env.globals["ai_notice_url"] = lambda: url_for(
+        "bot_policy.ai_notice", k=notice_key(config.session_secret, get_now()),
+    )
+
+    # --- 검색 색인 제외 -----------------------------------------------------
+    # 검색 노출이 필요 없는 서비스라 모든 응답을 색인·보관하지 않게 한다. robots.txt 는 검색 엔진을
+    # 막지 않으므로(routes/bot_policy.py) 검색 엔진이 이 헤더를 읽는다.
+    @app.after_request
+    def _no_index(response):
+        response.headers.setdefault("X-Robots-Tag", "noindex, noarchive")
+        return response
+
     # --- i18n: stop-name filter (ADR-014) -------------------------------
     # {{ name | stop }} — 정류소 이름을 현재 언어로. 사전은 관리자 편집 파일
     # (<data_dir>/stop_names.json) + 시드이며, mtime 캐시라 다른 워커의 저장도 즉시 반영.
@@ -195,8 +216,8 @@ def create_app(config: AppConfig) -> Flask:
     # This is done in after_request so we always return a response object.
     @app.after_request
     def _persist_lang(response):
-        # 정적 응답에는 lang 쿠키·Vary 를 붙이지 않는다(PERF-03).
-        if request.endpoint == "static":
+        # 정적 응답·robots.txt·AI 안내에는 lang 쿠키·Vary 를 붙이지 않는다(PERF-03).
+        if request.endpoint in _NO_COOKIE_ENDPOINTS:
             return response
         q = request.args.get("lang", "")
         if q in SUPPORTED_LANGS:
@@ -319,6 +340,9 @@ def create_app(config: AppConfig) -> Flask:
     # --- Blueprint registration -----------------------------------------
     from bushexa.web.routes.board import bp as board_bp
     app.register_blueprint(board_bp)
+
+    from bushexa.web.routes.bot_policy import bp as bot_policy_bp
+    app.register_blueprint(bot_policy_bp)
 
     from bushexa.web.routes.board_lite import bp as board_lite_bp
     app.register_blueprint(board_lite_bp)

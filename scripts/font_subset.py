@@ -69,6 +69,9 @@ SOURCE_GLOBS = (
     "data/timetable/*.json",
     "data/ktx_leg_profile.json",
 )
+# 화면에 보이지 않는 안내문(AI 도구용, .ai-notice 숨김 블록·/ai-notice 페이지). 웹폰트로 그리지 않으므로
+# 중국어·일본어 글자가 있어도 서브셋에 넣지 않는다. 화면에 보일 문구를 이 파일에 넣지 않는다.
+HIDDEN_TEXT_FILES = frozenset({"bushexa/web/templates/partial/ai_notice.html"})
 _FONT_URL_RE = re.compile(
     r"vendor/fonts/BushexaUI-(Regular|SemiBold|Bold)(\.[0-9a-f]{8})?\.woff2"
 )
@@ -102,7 +105,7 @@ def base_codepoints() -> set[int]:
 
 
 def iter_source_files(root: Path) -> list[Path]:
-    """화면 문자열이 들어 있는 파일을 정렬해 돌려준다(vendor 와 logs.tsv 제외)."""
+    """화면 문자열이 들어 있는 파일을 정렬해 돌려준다(vendor·logs.tsv·HIDDEN_TEXT_FILES 제외)."""
     root = Path(root)
     found: set[Path] = set()
     for pattern in SOURCE_GLOBS:
@@ -111,6 +114,8 @@ def iter_source_files(root: Path) -> list[Path]:
                 continue
             rel = p.relative_to(root)
             if "vendor" in rel.parts or "__pycache__" in rel.parts or p.name == "logs.tsv":
+                continue
+            if rel.as_posix() in HIDDEN_TEXT_FILES:
                 continue
             found.add(p)
     return sorted(found)

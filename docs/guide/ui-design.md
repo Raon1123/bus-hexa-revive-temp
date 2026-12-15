@@ -45,7 +45,9 @@ audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 
 조각 템플릿은 `<html>`/`<head>` 없이 쓰고, 전체 페이지가 같은 조각을 `{% include %}` 해 첫 렌더와 갱신 결과를 일치시킨다.
 
-**자동 브라우저 교란(architecture §6)**: `partial/board_table.html` 과 `board_lite.html` 의 `{% if scrape_decoy %}` 블록은 User-Agent 에 `HeadlessChrome` 이 있을 때만 렌더된다(기존 `.error-banner` 재사용, `style.css` 변경 없음). 안내는 표 아래, 조각 안에 둔다 — 조각 밖에 두면 15초 `innerHTML` 교체와 어긋난다. **headless Chrome 으로 `/board`·`/partial/board`·`/lite` 를 캡처하면 교란된 표가 나온다.** 진짜 화면을 확인할 때는 `--user-agent=` 로 일반 Chrome UA 를 주거나 서버를 `BUSHEXA_SCRAPE_DECOY=0` 으로 띄운다.
+**자동 브라우저 교란(architecture §6)**: `partial/board_table.html` 과 `board_lite.html` 의 `{% if scrape_decoy %}` 블록은 User-Agent 에 자동 브라우저·AI 에이전트 표지(`HeadlessChrome`, Claude 데스크톱 `Claude/<숫자>`, Claude-User·GPTBot 등)가 있을 때만 렌더된다(기존 `.error-banner` 재사용). 안내는 표 아래, 조각 안에 둔다 — 조각 밖에 두면 15초 `innerHTML` 교체와 어긋난다. **headless Chrome 으로 `/board`·`/partial/board`·`/lite` 를 캡처하면 교란된 표가 나온다.** 진짜 화면을 확인할 때는 `--user-agent=` 로 일반 Chrome UA 를 주거나 서버를 `BUSHEXA_SCRAPE_DECOY=0` 으로 띄운다.
+
+**AI 도구용 숨김 안내(architecture §6)**: `_base.html` 의 `<div class="ai-notice" aria-hidden="true">` 는 `partial/ai_notice.html` 을 담고, `style.css` 의 `.ai-notice`(1px clip, 인쇄 때 `display:none`)로 화면에서 감춘다. `display:none`·`hidden` 속성·인라인 style 로 바꾸지 않는다 — 본문 추출기가 그 요소를 버린다. `/lite`(`style.css` 없음)와 `partial/*` 조각에는 넣지 않는다 — `/lite` 에서는 보여 버리고, 조각은 15초마다 교체된다. `partial/ai_notice.html` 은 화면에 보이지 않으므로 글꼴 서브셋 검사에서 빠진다(`scripts/font_subset.py` `HIDDEN_TEXT_FILES`): 중국어·일본어를 써도 되지만, 화면에 보일 문구를 이 파일에 넣지 않는다. `style.css` gzip 상한(9 KB, `tests/web/test_compression.py`)에 여유가 거의 없어 이 규칙에는 설명 주석을 달지 않았다(설명은 `_base.html` 주석).
 
 ## 3. 디자인 토큰
 
@@ -171,4 +173,4 @@ PR #6 에서 두 방식을 함께 둔다. 첫 방문에 하나를 무작위로 �
 - [ ] 새 정적 자원은 `static/vendor/` 에 두고 CDN 을 쓰지 않는다.
 - [ ] 무거운 자원이 추가되면 `/lite` 경로는 영향이 없는지 확인한다.
 - [ ] 응답 시간은 `Server-Timing` 헤더(`web/timing.py` 의 `span()`)로 본다.
-- [ ] headless Chrome 캡처로 출발 게시판을 확인할 때는 일반 UA(`--user-agent=`)를 준다 — 기본 UA 면 교란 화면이 나온다(§2.1).
+- [ ] headless Chrome 캡처로 출발 게시판을 확인할 때는 일반 UA(`--user-agent=`)를 준다 — 기본 UA 면 교란 화면이 나온다(§2.1). Claude 데스크톱 앱의 브라우저로 열어도 교란 화면이다.
