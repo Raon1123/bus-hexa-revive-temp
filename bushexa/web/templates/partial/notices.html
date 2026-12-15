@@ -14,6 +14,9 @@
     <p class="notice notice-{{ n.kind }}">
         <strong class="notice-kind">{{ t('notice.kind.' ~ n.kind) }}</strong>
         {{ n.text }}
+        {% if n.image %}
+        <img class="notice-image" src="{{ url_for('notices.notice_image', name=n.image) }}" alt="{{ n.image_alt }}" loading="lazy" decoding="async">
+        {% endif %}
         {% if n.link and n.link in notice_link_endpoints %}
         <a href="{{ url_for(notice_link_endpoints[n.link]) }}" class="notice-link">{{ t('notice.more') }}</a>
         {% endif %}

@@ -78,7 +78,7 @@
                     <span class="notice-status notice-status-{{ row.status }}">{{ status_label[row.status] }}</span>
                     {% if row.phase %}<br>{{ phase_label[row.phase] }}{% endif %}
                 </td>
-                <td>{{ row.text_ko }}{% if row.text_en %}<br><span class="notice-admin-en">{{ row.text_en }}</span>{% endif %}</td>
+                <td>{% if e.image %}<img class="notice-admin-thumb" src="{{ url_for('notices.notice_image', name=e.image.file) }}" alt="" loading="lazy"><br>{% endif %}{{ row.text_ko }}{% if row.text_en %}<br><span class="notice-admin-en">{{ row.text_en }}</span>{% endif %}</td>
                 <td class="notice-admin-actions">
                     <a href="{{ url_for('admin.notices_index', edit=e.id) }}#notice-form">수정</a>
                     <form method="post" action="{{ url_for('admin.notices_toggle') }}">
@@ -106,7 +106,7 @@
 <section class="notice-admin-form-section" id="notice-form">
     <h3>{{ '공지 수정: ' ~ f.id if editing else '새 공지 추가' }}</h3>
     <p>{{ 'ID를 바꾸면 이 공지의 ID가 바뀝니다(새 공지가 생기지 않음).' if editing else '이미 있는 ID로 저장하면 그 공지를 덮어씁니다.' }}</p>
-    <form method="post" action="{{ url_for('admin.notices_save') }}" class="admin-form notice-admin-form">
+    <form method="post" action="{{ url_for('admin.notices_save') }}" class="admin-form notice-admin-form" enctype="multipart/form-data">
         <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
         {% if editing %}<input type="hidden" name="original_id" value="{{ f.id }}">{% endif %}
 
@@ -154,6 +154,20 @@
         <textarea id="n-after-ko" name="text_after_ko" rows="2" cols="70">{{ (f.text_after or {}).get('ko', '') }}</textarea>
         <label for="n-after-en">시행 후 문구 (English, 선택)</label>
         <textarea id="n-after-en" name="text_after_en" rows="2" cols="70">{{ (f.text_after or {}).get('en', '') }}</textarea>
+
+        <fieldset>
+            <legend>이미지 (선택 — PNG·JPEG·GIF·WebP, 3MB 이하)</legend>
+            {% if f.image %}
+            <p><img class="notice-admin-thumb" src="{{ url_for('notices.notice_image', name=f.image.file) }}" alt="">
+               <label><input type="checkbox" name="remove_image" value="1"> 이미지 삭제</label></p>
+            {% endif %}
+            <label for="n-image">{{ '새 이미지로 교체' if f.image else '이미지 파일' }}</label>
+            <input type="file" id="n-image" name="image" accept="image/png,image/jpeg,image/gif,image/webp">
+            <label for="n-alt-ko">이미지 설명 (한국어, 스크린 리더용)</label>
+            <input type="text" id="n-alt-ko" name="image_alt_ko" maxlength="500" value="{{ ((f.image or {}).get('alt') or {}).get('ko', '') }}">
+            <label for="n-alt-en">이미지 설명 (English)</label>
+            <input type="text" id="n-alt-en" name="image_alt_en" maxlength="500" value="{{ ((f.image or {}).get('alt') or {}).get('en', '') }}">
+        </fieldset>
 
         <label for="n-link">'자세히' 링크 (선택)</label>
         <select id="n-link" name="link">

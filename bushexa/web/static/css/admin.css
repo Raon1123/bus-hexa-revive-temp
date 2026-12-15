@@ -199,3 +199,5 @@ body {
 .notice-admin-form textarea { width: 100%; }
 .notice-admin-inline { display: inline; margin-left: 0.3em; }
 .notice-admin-drift { border: 1px solid #f9a825; background: #fff8e1; padding: 0.5em 1em; margin: 1em 0; }
+
+.notice-admin-thumb { max-width: 160px; max-height: 100px; vertical-align: middle; }
