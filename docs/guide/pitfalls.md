@@ -56,7 +56,8 @@ audience: 이 저장소에서 코드를 고치는 모든 사람·AI 세션 — �
 | 운영 podman-compose 명령에는 `CONTAINERS_CONF_OVERRIDE=$PWD/containers.conf` 를 붙인다 | rootless podman 이 keyring 을 만들다 EDQUOT("Disk quota exceeded")로 기동이 막힌다 | `containers.conf` 머리 주석 |
 | compose 의 Dockerfile 경로는 `docker/Dockerfile`. 바꾸면 CI docker-build 잡이 잡는다 | 경로 변경이 커밋 메시지에 없이 섞여 들어가 혼선 | PM-012 §4 |
 | 컨테이너는 root 로 돈다. `data/`·`logs/` 의 런타임 파일은 root 소유다 | 호스트에서 편집·삭제 시 권한 오류 | architecture §2 |
-| 배포 번들은 README.txt 절차대로 만들고 `tar tf … \| grep -E '\.env$\|secret/\|password\|\.db'` 가 비어야 한다 | 시크릿이 번들로 새어 나간다 | PM-013 |
+| 배포 번들은 README.txt "번들 생성" 절차대로 만들고 그 시크릿 검사 grep 출력이 비어야 한다 | 시크릿이 번들로 새어 나간다 | PM-013 |
+| 번들은 병합된 origin/master 를 깨끗하게 체크아웃한 트리로 만들고, 추적 안 되는 `bushexa/web/static/media/`(로고)가 들었는지 본다 | 작업 폴더로 만든 4.2.0 에는 커밋 안 된 수정이 섞였고, 깨끗한 트리로 처음 만든 4.2.1 에는 로고가 빠져 `apply-bus-tar.sh` 의 rsync --delete 가 서버 로고를 지울 뻔했다(2026-12-15) | #45, README.txt |
 
 ## 4. 시간 · 날짜
 
