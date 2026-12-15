@@ -56,9 +56,9 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `db/` | `connection`(SQLite WAL·busy_timeout 5000), `schema`, `repo`(`BusLogRepo` — day 필터는 `idx >= 'YYYYMMDD_' AND idx < 'YYYYMMDD`'` 범위식이라 `(route_id, idx)` 인덱스를 탄다. LIKE 는 대소문자 비구분이라 못 탐), `repo_arrival` |
 | `crawler/` | `daemon`, `recorder`, `state`, `arrival_poller`, `cache_refresh`, `timetable_crawl`, `parsers` |
 | `data/` | `constants.py`(정적 노선·정류장 메타), `timetable.py`(시간표 로드·검증·캐시) |
-| `domain/` | **순수 뷰모델 빌더** — board, busno, stops, running, unist_board, unist_timetable, busan, seoul, rail_board(발차 안내판·정차역 띠), rail_match(동해선 시각 매칭). client·clock 주입 |
+| `domain/` | **순수 뷰모델 빌더** — board, board_decoy(자동 브라우저용 교란 출발 게시판, §6), busno, stops, running, unist_board, unist_timetable, busan, seoul, rail_board(발차 안내판·정차역 띠), rail_match(동해선 시각 매칭). client·clock 주입 |
 | `services/` | 파일 기반 스토어·에디터 — board_support, holiday_*, special_timetable, via_editor, changelog_editor, crawl_settings, audit_log, auth, backup, recrawl_job, *_status, log_reader, stop_cache, timetable_editor, route_map_ab(노선도 A/B 카운터) |
-| `web/` | Flask 팩토리(`app.py`: CSRF·i18n·Server-Timing·정적 캐시), `routes/`, `templates/`, `static/`, `i18n.py`, `route_diagram.py`(노선도 SVG·노선 경로 데이터), `route_lines.py`(노선별 목록 뷰모델) |
+| `web/` | Flask 팩토리(`app.py`: CSRF·i18n·Server-Timing·정적 캐시), `routes/`, `templates/`, `static/`, `i18n.py`, `route_diagram.py`(노선도 SVG·노선 경로 데이터), `route_lines.py`(노선별 목록 뷰모델), `scrape_guard.py`(자동 브라우저 판별·교란 seed, §6) |
 
 **정적 파일 캐시 (PERF-03, `web/app.py`)**
 
@@ -164,6 +164,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 - 로그 뷰어는 시크릿 마스킹(`Bearer` 포함, [PM-006](../refactor/postmortems/PM-006-bearer-token-masking-bypass.md)).
 - API 인증키(`serviceKey=`) 가림: `bushexa/redact.py` 를 로그 포매터(`KSTFormatter`), 상태·진행 파일(`arrival_status`, `recrawl_job`), 로그 뷰어에 적용([PM-016](../refactor/postmortems/PM-016-api-key-in-log-files.md)).
 - CSV 내보내기는 수식 인젝션 방어(repo sanitize).
+- 자동 브라우저 교란(2026-12): 요청 User-Agent 에 `HeadlessChrome` 이 있으면(`web/scrape_guard.py`) `/board`·`/partial/board`·`/lite` 가 `routes/board._maybe_decoy` 를 거쳐 `domain/board_decoy.decoy_snapshot` 의 표를 낸다 — 진짜 행 시각을 옮기고 일부 노선·방면을 바꾸고 가짜 출발을 더한 뒤 3행만 남기며, 진짜 시각(HH:MM)은 하나도 남기지 않는다. 표 아래에 "로드 중단, 5초 뒤 다시 시도"·"AI 스크래핑 금지" 안내(i18n `board.decoy.*`)가 붙는다. seed 는 `session_secret` 과 분(YYYYMMDDHHMM)의 HMAC 이라 같은 분의 새로고침·HTMX 폴링·워커가 같은 표를 본다(프로세스 메모리 상태 없음). UA 를 바꾸는 수집기는 잡지 못한다. 끄기: `BUSHEXA_SCRAPE_DECOY=0`.
 
 ## 7. 설정·CLI
 
@@ -175,6 +176,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `DATABASE_URL` | 필수(또는 `secret/db.yaml`) | `sqlite:///./data/bushexa.db` |
 | `BUSHEXA_SESSION_SECRET` | 미설정 시 휘발 키 + 경고 | 재시작마다 세션 초기화 |
 | `BUSHEXA_SESSION_COOKIE_SECURE` | false | HTTPS 운영 시 true |
+| `BUSHEXA_SCRAPE_DECOY` | 켬 | `0`/`false`/`no`/`off` 면 끈다. 켜져 있으면 HeadlessChrome UA 에 교란 게시판(§6) |
 | `BUSHEXA_LOG_LEVEL` / `BUSHEXA_LOG_DIR` | INFO / logs | |
 | `BUSHEXA_API_TIMEOUT_SECONDS` | 15 | [PM-012](../refactor/postmortems/PM-012-ulsan-api-timeout-10s.md) |
 | `BUSHEXA_WEB_WORKERS` | 2 | gunicorn |

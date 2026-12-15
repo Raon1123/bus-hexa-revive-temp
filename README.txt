@@ -5,7 +5,8 @@ bushexa 소스 배포 번들 (빌드는 서버에서)
 번들 생성 (개발 PC 또는 서버, 저장소 루트에서):
   tar cf bushexa-deploy.tar --transform 's,^,bushexa-deploy/,' \
     bushexa docker containers.conf pyproject.toml uv.lock .python-version \
-    .dockerignore .env.example README.md README.txt scripts/recrawl_rail.sh
+    .dockerignore .env.example README.md README.txt scripts/recrawl_rail.sh \
+    scripts/deploy_update.sh scripts/check_scrape_decoy.sh
   # 콘텐츠(data/timetable, holidays, changelog 등)는 필요할 때만 별도로 추가.
   # 절대 포함 금지: .env, secret/, data/manager_password.txt, data/bushexa.db*,
   #                 data/logs.tsv, logs/, .venv, .git

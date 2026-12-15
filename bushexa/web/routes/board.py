@@ -3,21 +3,29 @@
 GET /board        전체 페이지 (board.html extends _base.html)
 GET /partial/board  HTMX 폴링 조각 (partial/board_table.html — <html> 없음)
 
+자동 브라우저(User-Agent 에 HeadlessChrome)에는 교란 게시판을 보낸다 — _maybe_decoy, web/scrape_guard.py.
+
 도메인 호출: bushexa.domain.board.get_board_data(stop_id, clock, client=…, timetable_provider=…)
 외부 API 실패는 도메인이 BoardSnapshot.error 필드로 처리 — 500 회피 (TP-001 §6).
 """
 
 from __future__ import annotations
 
-from flask import Blueprint, current_app, render_template
+import logging
+
+from flask import Blueprint, current_app, render_template, request
 
 from bushexa.data.constants import UNIST_VIA_STOP_ID
-from bushexa.domain.board import get_board_data
+from bushexa.domain.board import BoardSnapshot, get_board_data
+from bushexa.domain.board_decoy import decoy_snapshot
 from bushexa.services.board_support import arrival_client, timetable_provider_for
 from bushexa.services.holiday_service import read_effective_holidays
 from bushexa.services.via_editor import ViaEditor, default_via_path
 from bushexa.time_utils import KSTClock
+from bushexa.web.scrape_guard import decoy_seed, is_headless_browser
 from bushexa.web.timing import span
+
+log = logging.getLogger("bushexa.web.routes.board")
 
 # F01 §4.2 (TP-001): URL은 /board 와 /partial/board — url_prefix 사용 안 함
 bp = Blueprint("board", __name__)
@@ -63,17 +71,36 @@ def _build_snapshot():
         )
 
 
+def _maybe_decoy(snapshot: BoardSnapshot) -> tuple[BoardSnapshot, bool]:
+    """자동 브라우저 요청이면 (교란 스냅샷, True), 아니면 (그대로, False).
+
+    /board·/partial/board·/lite 가 함께 쓴다. HTMX 폴링도 같은 User-Agent 를 싣고 오므로
+    조각 응답도 교란해야 15초 뒤 진짜 행이 돌아오지 않는다. seed 는 분 단위라 같은 분의
+    새로고침·폴링은 같은 표를 본다.
+    """
+    config = current_app.config["BUSHEXA_CONFIG"]
+    if not (config.scrape_decoy and is_headless_browser(request.headers.get("User-Agent"))):
+        return snapshot, False
+    with span("decoy"):
+        seed = decoy_seed(config.session_secret, KSTClock().now())
+        decoy = decoy_snapshot(snapshot, seed)
+    log.info("자동 브라우저 요청에 교란 게시판 응답: %s", request.path)
+    return decoy, True
+
+
 @bp.route("/board", methods=["GET"])
 def departure_board() -> str:
     """출발 게시판 전체 페이지."""
-    snapshot = _build_snapshot()
+    snapshot, scrape_decoy = _maybe_decoy(_build_snapshot())
     with span("render"):
-        return render_template("board.html", snapshot=snapshot)
+        return render_template("board.html", snapshot=snapshot, scrape_decoy=scrape_decoy)
 
 
 @bp.route("/partial/board", methods=["GET"])
 def departure_board_partial():
     """HTMX 폴링 대상 — 테이블 조각만 반환. <html> 태그 없음 (TP-001 §8)."""
-    snapshot = _build_snapshot()
+    snapshot, scrape_decoy = _maybe_decoy(_build_snapshot())
     with span("render"):
-        return render_template("partial/board_table.html", snapshot=snapshot)
+        return render_template(
+            "partial/board_table.html", snapshot=snapshot, scrape_decoy=scrape_decoy,
+        )

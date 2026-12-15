@@ -13,7 +13,7 @@ from __future__ import annotations
 from flask import Blueprint, current_app, render_template
 
 from bushexa.services.board_support import arrival_client
-from bushexa.web.routes.board import _STOP_ID, _build_snapshot
+from bushexa.web.routes.board import _STOP_ID, _build_snapshot, _maybe_decoy
 from bushexa.web.timing import span
 
 bp = Blueprint("board_lite", __name__)
@@ -36,7 +36,8 @@ def _last_fetched_at() -> str | None:
 @bp.route("/lite", methods=["GET"])
 def board_lite() -> str:
     """경량 평문 HTML 게시판 (FASTER 모드)."""
-    snapshot = _build_snapshot()
+    # 자동 브라우저(HeadlessChrome)에는 /board 와 같은 교란 게시판(board._maybe_decoy).
+    snapshot, scrape_decoy = _maybe_decoy(_build_snapshot())
     fetched_at = _last_fetched_at()
     with span("render"):
         return render_template(
@@ -44,4 +45,5 @@ def board_lite() -> str:
             snapshot=snapshot,
             refresh_seconds=_REFRESH_SECONDS,
             fetched_at=fetched_at,
+            scrape_decoy=scrape_decoy,
         )

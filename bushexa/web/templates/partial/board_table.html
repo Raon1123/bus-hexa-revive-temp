@@ -59,3 +59,8 @@
     {% endif %}
     </tbody>
 </table>
+{# 자동 브라우저(User-Agent 에 HeadlessChrome)에게만 나간다 — routes/board._maybe_decoy, web/scrape_guard.py.
+   사람 브라우저에는 렌더되지 않는다. 조각 안에 두어야 HTMX 교체 때 표와 함께 바뀐다. #}
+{% if scrape_decoy %}
+<div class="error-banner" role="alert">{{ t('board.decoy.interrupted') }}<br><small>{{ t('board.decoy.no_ai') }}</small></div>
+{% endif %}
