@@ -138,11 +138,13 @@
         <thead><tr><th scope="col">{{ t('ktx.spread.leg') }}</th><th>{{ t('ktx.spread.min') }}</th><th>{{ t('ktx.spread.p50') }}</th><th>{{ t('ktx.spread.max') }}</th><th>{{ t('ktx.spread.range') }}</th><th>{{ t('ktx.spread.n') }}</th></tr></thead>
         <tbody>
         {% for r in spread %}
-        <tr><th scope="row">{{ t('ktx.leg.' ~ r.key) }}</th><td>{{ dash(r.min) }}</td><td><b>{{ dash(r.p50) }}</b></td><td>{{ dash(r.max) }}</td><td>{{ dash(r.p10) }}~{{ dash(r.p90) }}</td><td>{{ dash(r.n) }}</td></tr>
+        {# 표본이 spread_min_n 미만(r.few)이면 중앙값·표본 수만 — 극단값·10% 지점은 '–' (#21 표기 규칙) #}
+        <tr><th scope="row">{{ t('ktx.leg.' ~ r.key) }}</th><td>{{ dash(none if r.few else r.min) }}</td><td><b>{{ dash(r.p50) }}</b></td><td>{{ dash(none if r.few else r.max) }}</td><td>{% if r.few %}–{% else %}{{ dash(r.p10) }}~{{ dash(r.p90) }}{% endif %}</td><td>{{ dash(r.n) }}</td></tr>
         {% endfor %}
         </tbody>
     </table></div>
-    {% if spread|selectattr('min', 'none')|list %}<p class="busan-note">{{ t('ktx.spread.old') }}</p>{% endif %}
+    {% if spread|selectattr('few')|list %}<p class="busan-note">{{ t('ktx.spread.few', n=spread_min_n) }}</p>{% endif %}
+    {% if spread|rejectattr('few')|selectattr('min', 'none')|list %}<p class="busan-note">{{ t('ktx.spread.old') }}</p>{% endif %}
 </section>
 {% endif %}
 

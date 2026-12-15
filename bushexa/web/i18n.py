@@ -133,6 +133,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     "ktx.spread.range":     {"ko": "하위·상위 10%", "en": "10th–90th pct"},
     "ktx.spread.n":         {"ko": "표본", "en": "n"},
     "ktx.spread.old":       {"ko": "가장 빠른·가장 늦은 값은 프로필을 다시 만들면 채워집니다(bushexa build-leg-profile).", "en": "Fastest and slowest values appear after the profile is rebuilt (bushexa build-leg-profile)."},
+    "ktx.spread.few":       {"ko": "표본이 {n}건 미만인 구간은 중앙값과 표본 수만 보입니다. 표본이 적으면 가장 빠른·가장 늦은 값이 한두 건의 극단값일 수 있습니다.", "en": "Legs with fewer than {n} samples show only the median and sample count; with few samples the fastest and slowest values may be one-off extremes."},
     "ktx.leg.deokha_unist": {"ko": "덕하 → UNIST (513)", "en": "Deokha → UNIST (513)"},
     "ktx.leg.unist_station": {"ko": "UNIST → 울산역 (513)", "en": "UNIST → Ulsan Stn (513)"},
     "ktx.leg.samnam_station": {"ko": "삼남 → 울산역 (513)", "en": "Samnam → Ulsan Stn (513)"},

@@ -12,6 +12,7 @@ from bushexa.data.constants import (
     KTX_5001_TO_STATION,
     KTX_CONNECT_DESTS,
     KTX_LEG_SPREAD_LEGS,
+    KTX_LEG_SPREAD_MIN_N,
     KTX_JINMOK_IN_FEEDERS,
     KTX_JINMOK_OUT_FEEDERS,
     KTX_IN_513_ORIGIN,
@@ -147,6 +148,7 @@ def leg_spread_rows(profile: dict | None, day: int) -> list[dict]:
     """구간 소요 분포 표(분): 가장 빠른(min)·중앙값(p50)·가장 늦은(max)과 표본 수(n), 하위·상위 10% 지점(p10·p90).
 
     프로필에 min·max 가 없으면(옛 프로필) 그 칸만 None 으로 두어 화면이 '–' 를 보이게 한다. 해당 요일 표본이 없는 구간은 뺀다.
+    표본이 KTX_LEG_SPREAD_MIN_N 미만이면 few=True — 화면은 중앙값과 표본 수만 보인다(#21 표기 규칙).
     """
     rows: list[dict] = []
     for name in KTX_LEG_SPREAD_LEGS:
@@ -155,5 +157,6 @@ def leg_spread_rows(profile: dict | None, day: int) -> list[dict]:
         if not s:
             continue
         rows.append({"key": name, "n": s.get("n"), "min": s.get("min"), "p10": s.get("p10"),
-                     "p50": s.get("p50"), "p90": s.get("p90"), "max": s.get("max")})
+                     "p50": s.get("p50"), "p90": s.get("p90"), "max": s.get("max"),
+                     "few": (s.get("n") or 0) < KTX_LEG_SPREAD_MIN_N})
     return rows
