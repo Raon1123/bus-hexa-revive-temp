@@ -223,8 +223,8 @@ def test_attach_access_file_survives_setup_logging_and_does_not_duplicate(tmp_pa
 
 
 def test_access_log_days_from_env(tmp_path):
-    """BUSHEXA_ACCESS_LOG_DAYS 미설정이면 14일, 정수면 그 값(0 = 파일 안 씀), 정수가 아니면 14일."""
-    from bushexa.config import AppConfig
+    """BUSHEXA_ACCESS_LOG_DAYS 미설정이면 14일, 정수면 그 값(0 = 파일 안 씀), 정수가 아니면 부팅 때 ConfigError."""
+    from bushexa.config import AppConfig, ConfigError
 
     base = {"BUSHEXA_API_KEY": "k", "DATABASE_URL": "sqlite:///:memory:", "BUSHEXA_SESSION_SECRET": "s"}
 
@@ -235,4 +235,5 @@ def test_access_log_days_from_env(tmp_path):
     assert load().access_log_days == 14
     assert load(BUSHEXA_ACCESS_LOG_DAYS="30").access_log_days == 30
     assert load(BUSHEXA_ACCESS_LOG_DAYS="0").access_log_days == 0
-    assert load(BUSHEXA_ACCESS_LOG_DAYS="two weeks").access_log_days == 14
+    with pytest.raises(ConfigError):
+        load(BUSHEXA_ACCESS_LOG_DAYS="two weeks")

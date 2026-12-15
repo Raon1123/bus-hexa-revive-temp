@@ -181,7 +181,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `BUSHEXA_SESSION_COOKIE_SECURE` | false | HTTPS 운영 시 true |
 | `BUSHEXA_SCRAPE_DECOY` | 켬 | `0`/`false`/`no`/`off` 면 끈다. 켜져 있으면 자동 브라우저·AI 에이전트 UA 에 교란 게시판(§6) |
 | `BUSHEXA_LOG_LEVEL` / `BUSHEXA_LOG_DIR` | INFO / logs | |
-| `BUSHEXA_ACCESS_LOG_DAYS` | 14 | 접근 로그 파일(`logs/access-YYYY-MM-DD.log`, IP 포함) 보관 일수. 0 이면 파일로 쓰지 않는다(§6) |
+| `BUSHEXA_ACCESS_LOG_DAYS` | 14 | 접근 로그 파일(`logs/access-YYYY-MM-DD.log`, IP 포함) 보관 일수. 0 이면 파일로 쓰지 않는다. 정수가 아니면 기동 때 `ConfigError`(§6) |
 | `BUSHEXA_API_TIMEOUT_SECONDS` | 15 | [PM-012](../refactor/postmortems/PM-012-ulsan-api-timeout-10s.md) |
 | `BUSHEXA_WEB_WORKERS` | 2 | gunicorn |
 | `BUSHEXA_ARRIVAL_POLL_SECONDS` | 7 | **현재 무효** — CLI `--poll` 기본값 7.0 이 항상 이긴다. 주기 변경은 관리자 크롤 설정으로 |

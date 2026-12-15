@@ -85,7 +85,8 @@ def _maybe_decoy(snapshot: BoardSnapshot) -> tuple[BoardSnapshot, bool]:
     with span("decoy"):
         seed = decoy_seed(config.session_secret, KSTClock().now())
         decoy = decoy_snapshot(snapshot, seed)
-    log.info("자동 브라우저 요청(%s)에 교란 게시판 응답: %s", marker, request.path)
+    # 쿼리까지 남긴다 — scripts/check_scrape_decoy.sh 가 자기 점검 요청(_probe=)을 집계에서 뺀다.
+    log.info("자동 브라우저 요청(%s)에 교란 게시판 응답: %s", marker, request.full_path.rstrip("?"))
     return decoy, True
 
 

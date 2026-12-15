@@ -33,7 +33,9 @@ fail=0
 ok()   { echo "[OK]   $*"; }
 bad()  { echo "[FAIL] $*"; fail=1; }
 warn() { echo "[WARN] $*"; }
-get()  { curl -sS --max-time 10 -A "$1" "$BASE_URL$2?lang=ko"; }
+# 이 스크립트의 점검 요청은 _probe= 를 붙여 접근 로그·교란 로그 집계에서 뺀다(접근 로그 파일은 14일 남는다).
+PROBE='_probe=check_scrape_decoy'
+get()  { curl -sS --max-time 10 -A "$1" "$BASE_URL$2?lang=ko&$PROBE"; }
 times_of() { grep -oE '>[0-2][0-9]:[0-5][0-9]<' | tr -d '<>' | sort -u; }
 
 if [ -z "${STATS_ONLY:-}" ]; then
@@ -98,6 +100,8 @@ else
     warn "접근 로그 파일도 컨테이너 로그($COMPOSE logs app)도 읽지 못함"
 fi
 if [ -n "$logs" ]; then
+    logs="$(grep -v -- "$PROBE" <<<"$logs" || true)"
+    echo "  (이 스크립트의 점검 요청 $PROBE 줄은 뺐다)"
     hc="$(grep -E "$AGENT_RE" <<<"$logs" || true)"
     echo "  ${src}에서 AI·자동 브라우저 줄: $(grep -c . <<<"$hc" || true) / 전체 $(grep -c . <<<"$logs" || true)"
     if [ -n "$hc" ]; then
@@ -109,7 +113,7 @@ if [ -n "$logs" ]; then
         grep -oE '([0-9]{1,3}\.){3}[0-9]{1,3} - ' <<<"$hc" | awk '{print $1}' | sort | uniq -c | sort -rn | head -5
     fi
 fi
-decoy_lines="$(cat "$ROOT"/logs/bushexa.log* 2>/dev/null | grep -c '교란 게시판 응답' || true)"
+decoy_lines="$(cat "$ROOT"/logs/bushexa.log* 2>/dev/null | grep '교란 게시판 응답' | grep -vc -- "$PROBE" || true)"
 echo "  logs/bushexa.log* 의 '교란 게시판 응답' 줄: ${decoy_lines:-0}"
 notice_lines="$(cat "$ROOT"/logs/bushexa.log* 2>/dev/null | grep -c 'AI 안내 주소 접근' || true)"
 echo "  logs/bushexa.log* 의 'AI 안내 주소 접근'(숨김 안내를 읽은 도구) 줄: ${notice_lines:-0}"

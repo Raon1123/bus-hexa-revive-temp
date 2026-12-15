@@ -144,12 +144,14 @@ class AppConfig:
             environ.get("BUSHEXA_SCRAPE_DECOY", "").strip().lower() not in {"0", "false", "no", "off"}
         )
 
-        # BUSHEXA_ACCESS_LOG_DAYS: 접근 로그 파일 보관 일수(정수). 숫자가 아니면 기본값 14.
+        # BUSHEXA_ACCESS_LOG_DAYS: 접근 로그 파일 보관 일수(정수, 0 이하면 파일로 쓰지 않음, 기본 14).
+        # 정수가 아니면 부팅 때 실패한다(change-playbooks §4, ADR-013).
         try:
             access_log_days = int(environ.get("BUSHEXA_ACCESS_LOG_DAYS", "14").strip())
         except ValueError:
-            log.warning("BUSHEXA_ACCESS_LOG_DAYS 값이 정수가 아니라 기본값 14 를 쓴다")
-            access_log_days = 14
+            raise ConfigError(
+                "BUSHEXA_ACCESS_LOG_DAYS must be an integer number of days (0 = no access log file)"
+            ) from None
 
         # 비밀번호 해시는 data_dir에 둔다(secret/는 compose에서 :ro 마운트 → 쓰기 불가로
         # 초기설정/변경 POST가 실패하던 문제). API 키 등 읽기전용 시크릿과 분리.
