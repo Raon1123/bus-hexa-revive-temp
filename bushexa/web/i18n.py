@@ -175,8 +175,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     "ktx.via.origin":       {"ko": "{place} 출발 · {label}", "en": "From {place} · {label}"},
     "ktx.via.loop":         {"ko": "순환 노선", "en": "Loop route"},
     "ktx.via.none":         {"ko": "시간표 없음", "en": "No timetable"},
-    "ktx.via.note.unist":   {"ko": "318·327 은 양방향, 523·314 는 명촌·율리 출발 방향, 413·543 은 순환과 석남사행·양우내안애행이 UNIST 정류장(울산과학기술원입구 등)에 섭니다. 513 과 달리 학교 안 정류장에는 서지 않습니다. 나머지 방향과 5001 은 진목회관에서 갈아탑니다.",
-                             "en": "318 and 327 (both directions), 523 and 314 (from Myeongchon and Yulli) and the 413/543 loop, Seoknamsa and Yangunaeanae trips stop near UNIST (e.g. the UNIST entrance). Unlike bus 513 they do not stop inside the campus. For the other directions and bus 5001, change at Jinmok Hall."},
+    "ktx.via.note.unist":   {"ko": "318·327 은 양방향, 523·314 는 명촌·율리 출발 방향이 UNIST 정류장(울산과학기술원입구 등)에 섭니다. 413·543 순환과 석남사행·양우내안애행은 진목회관 → 울산역으로 갈 때만 UNIST입구에 서고, 울산역에서 돌아올 때는 서지 않아 진목회관에서 갈아탑니다. 울산역에서 돌아오는 523·314 와 5001 도 진목회관에서 갈아탑니다. 울산역↔석남사만 다니는 413 편은 진목회관에 서지 않습니다. 513 과 달리 모두 학교 안 정류장에는 서지 않습니다.",
+                             "en": "318 and 327 (both directions) and 523 and 314 (from Myeongchon and Yulli) stop near UNIST (e.g. the UNIST entrance). The 413 and 543 loops and their trips to Seoknamsa / Yangunaeanae stop at the UNIST entrance only on the way from Jinmok Hall to Ulsan Station; coming back from the station they do not, so change at Jinmok Hall. Also change at Jinmok Hall for 523 and 314 back from the station and for bus 5001. The 413 trips running only between Ulsan Station and Seoknamsa do not stop at Jinmok Hall. Unlike bus 513, none of these stop inside the campus."},
     "ktx.link":             {"ko": "요일별 KTX 연계표 보기", "en": "Weekly KTX connection table"},
     "ktx.link_in":          {"ko": "울산역 도착 → UNIST 연계표", "en": "Ulsan Stn → UNIST connections"},
 

@@ -3,10 +3,13 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from bushexa.domain.ktx_connect import (
     build_inbound,
     build_outbound,
     leg_estimate,
+    leg_or_proxy,
     reference_date,
     split_blocks,
 )
@@ -343,13 +346,51 @@ def test_leg_without_proxy_and_few_samples_excludes_bus_and_reports_it():
     assert ("523", ()) in excluded_buses(t.buses, "no_profile")
 
 
-def test_one_leg_rule_also_guards_513_direct_option():
-    """① 513 구간도 같은 규칙이다 — 표본이 모자라면 513 안을 만들지 않는다."""
+@pytest.mark.parametrize("sat_n", [0, 5, 19])
+def test_short_day_samples_borrow_weekday_values(sat_n):
+    """토요일 표본이 0·5·19건이어도 평일 표본이 기준을 넘으면 평일 값으로 계산한다. 0건만 평일로 넘어가고
+    1~19건은 버려, 기록이 쌓이기 시작한 주말에 멀쩡하던 버스가 표에서 빠지는 역전을 막는다."""
+    prof = _jm_profile(t523_origin_jinmok=(60, 200), t523_jinmok_station=(25, 200))
+    for leg in ("t523_origin_jinmok", "t523_jinmok_station"):
+        if sat_n:
+            prof["legs"][leg]["by_day"]["1"] = {"all": {**_stats(90), "n": sat_n}, "hours": {}}
+    t = build_outbound(1, REF, dest="busan", bus_times=[], profile=prof, train_day=_day(("09:00", "09:21")),
+                       timetables={("523", "명촌"): ["06:20"], ("713", "UNIST"): ["07:05"]})
+    assert _state(t)[("523", "명촌")] == "ok"
+    assert (t.rows[0].alt.bus_dep, t.rows[0].alt.station_at) == ("07:20", "07:45")   # 평일 60 + 25
+
+
+def test_day_values_win_once_enough_and_short_weekday_is_still_unknown():
+    """요일 표본이 20건이면 그 요일 값을 쓰고, 요일·평일이 모두 모자라면 값이 없다(근사 없는 구간)."""
+    prof = _jm_profile(t523_jinmok_station=(25, 19))
+    prof["legs"]["t523_jinmok_station"]["by_day"]["1"] = {"all": {**_stats(30), "n": 20}, "hours": {}}
+    assert leg_or_proxy(prof, "t523_jinmok_station", 1, 420)[0].p50 == 30
+    prof["legs"]["t523_jinmok_station"]["by_day"]["1"]["all"]["n"] = 19
+    assert leg_or_proxy(prof, "t523_jinmok_station", 1, 420) == (None, False)
+
+
+def test_weekday_records_are_preferred_over_proxy_when_day_is_short():
+    """근사가 있는 구간도 요일 표본이 모자라고 평일 실측이 충분하면 근사가 아니라 평일 실측을 쓴다."""
+    prof = _alt_profile()
+    prof["legs"]["l5001_origin_jinmok"] = {"by_day": {"0": {"all": {**_stats(50), "n": 30}, "hours": {}},
+                                                      "1": {"all": {**_stats(99), "n": 5}, "hours": {}}}}
+    est, proxied = leg_or_proxy(prof, "l5001_origin_jinmok", 1, 300)
+    assert not proxied and est.p50 == 50
+
+
+def test_513_direct_option_survives_few_samples():
+    """① 513 직행은 근사가 없는 원래 표라 표본이 적어도 저장된 값으로 계산한다. 운영 DB 로 프로필을 갓
+    갈아끼웠거나 주말 표본이 적을 때 513 칸이 상태 표시 없이 통째로 사라지는 것을 막는다."""
     prof = _profile()
-    prof["legs"]["unist_station"]["by_day"]["0"]["all"]["n"] = 19
-    t = build_outbound(0, REF, dest="busan", bus_times=["07:00"], profile=prof,
-                       train_day=_day(("09:00", "09:21")))
-    assert t.rows == [] and t.skipped == 1
+    for entry in prof["legs"].values():
+        entry["by_day"]["0"]["all"] = {**entry["by_day"]["0"]["all"], "n": 15}
+        entry["by_day"]["1"] = {"all": {**entry["by_day"]["0"]["all"], "n": 3}, "hours": {}}
+    for day in (0, 1):
+        out = build_outbound(day, REF, dest="busan", bus_times=["07:00"], profile=prof,
+                             train_day=_day(("09:00", "09:21")))
+        inn = build_inbound(day, REF, dest="busan", bus_times=["07:00"], profile=prof,
+                            train_day=_day(("04:40", "07:00")))
+        assert out.rows[0].station_at == "08:15" and inn.rows[0].unist_at == "07:38"
 
 
 def test_proxy_only_partner_is_marked_and_never_tight():

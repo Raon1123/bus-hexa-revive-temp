@@ -7,6 +7,10 @@
 - 그 순번이 기점~진목회관 구간의 ``KTX_TRIP_MIN_FRACTION``(75%) 이상 앞일 때만 쓴다.
 - 가장 가까운 편과의 차이가 다음 편과의 차이의 절반을 넘으면 애매해서 버린다. 편이 하나뿐인 시간표(구언양
   04:50)는 이 규칙이 걸리지 않으므로 ``KTX_TRIP_MAX_DIFF_MIN`` 보다 먼 것도 버린다.
+- 고른 편의 출발이 첫 관측보다 ``KTX_TRIP_MAX_WAIT_MIN`` 분 넘게 늦으면 버린다(도착정보의 낡은 위치). 그만큼
+  늦은 것은 허용한다 — 순번 1 에서는 출발 전 대기가 보이고, 앞 순번에서도 조발한 차가 있다. 순번 2 이상은
+  '출발이 첫 관측 이전'으로 더 좁히면 과거 기록에서 맞은 짝이 많이 버려진다(753: 맞던 723건 중 40건). 버릴 때
+  같은 역산의 다른 편으로 바꿔 맞추지 않는다(그 운행의 다른 통과 기록으로는 다시 역산한다).
 - 도착정보가 변형 편을 본선 route_id 로 줄 수 있어(``PASSAGE_ROUTE_ALIASES``) 허용된 시간표 키를 모두
   후보로 놓고 같은 규칙으로 고른다. 후보마다 정류장 순번이 달라 역산 시각도 따로 낸다.
 - 한 번 맞춘 편은 같은 운행의 모든 통과 기록에 이어 쓴다(순환 413·543 의 오는 편).
@@ -21,6 +25,7 @@ from bushexa.data.constants import (
     JINMOK_STOP_IDS,
     KTX_LEG_MAX_MIN,
     KTX_TRIP_MAX_DIFF_MIN,
+    KTX_TRIP_MAX_WAIT_MIN,
     KTX_TRIP_MIN_FRACTION,
     PASSAGE_ROUTE_ALIASES,
     PASSAGE_TRIP_ROUTES,
@@ -99,7 +104,7 @@ def match_run(run: list, departures_for: Departures, *, trip_routes: dict = PASS
               if r in trip_routes and all(p.stop_id in trip_routes[r][3] for p in run)]
     targets = sorted(run, key=lambda p: (p.stop_id not in JINMOK_STOP_IDS, p.at))
     for target in targets:
-        candidates = []
+        candidates, observed = [], {}
         for busno, key, _origin, ords in routes:
             ord_target = ords[target.stop_id]
             seen = []
@@ -117,11 +122,13 @@ def match_run(run: list, departures_for: Departures, *, trip_routes: dict = PASS
                 continue
             est = estimate_departure(target.at, ord_target, first_seen_at, position)
             day = (est - _SERVICE_DAY_START).date()
+            observed[(busno, key)] = first_seen_at
             candidates.append(((busno, key), est, departure_datetimes(departures_for(busno, key, day), day)))
         picked = pick_departure(candidates, max_diff_minutes=max_diff_minutes)
         if picked:
             (busno, key), departure = picked
-            return MatchedRun(busno, key, departure, tuple(run))
+            if departure <= observed[(busno, key)] + datetime.timedelta(minutes=KTX_TRIP_MAX_WAIT_MIN):
+                return MatchedRun(busno, key, departure, tuple(run))
     return None
 
 

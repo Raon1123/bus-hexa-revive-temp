@@ -386,6 +386,7 @@ PASSAGE_ROUTE_ALIASES = {
 }
 KTX_TRIP_MIN_FRACTION = 0.75   # 처음 본 자리가 기점~진목회관 구간의 이 비율 이상 앞이어야 쓴다
 KTX_TRIP_MAX_DIFF_MIN = 20     # 역산 시각과 편 출발의 차가 이보다 크면 버린다(안전장치, 잠정값)
+KTX_TRIP_MAX_WAIT_MIN = 5      # 처음 본 뒤 이 시간 안에 출발하는 편까지만 맞춘다(기점 대기 실측 최대 약 4분, 조발)
 
 # TAGO 정류장 ID 가 바뀐 곳(2026-12-31 확인): {옛 ID: 새 ID}. 옛 ID 로 남은 지난 통과기록은
 # 읽을 때 새 ID 로 바꿔 읽는다(services/leg_profile, domain/running).
@@ -737,7 +738,7 @@ KTX_LEG_SPREAD_LEGS = ("deokha_unist", "unist_station", "samnam_station", "stati
 # 위 표에서 가장 빠른·가장 늦은 값과 하위·상위 10% 지점을 보이는 최소 표본(요일구분 n). 미달이면 중앙값과
 # 표본 수만 보인다 — 최솟값·최댓값은 표본이 적으면 한두 건의 극단값이 그대로 드러난다(#21 표기 규칙).
 KTX_LEG_SPREAD_MIN_N = 20
-KTX_LEG_REAL_MIN_N = 20                   # 요일구분 표본이 이만큼 모이면 근사 대신 실측 구간을 쓴다
+KTX_LEG_REAL_MIN_N = 20                   # 요일구분(모자라면 평일) 표본이 이만큼이면 근사 대신 실측을 쓴다
 KTX_JINMOK_TRANSFER_MIN = 5               # 진목회관 환승 최소 시간(길 건너기 + 여유, 분) — 매개변수 기본값
 # 오는 편: 진목회관(UNIST 방면)에서 UNIST 로 가는 환승 버스 — (번호, 시간표 키, 기점→진목회관, 진목회관→UNIST)
 KTX_JINMOK_IN_FEEDERS = (

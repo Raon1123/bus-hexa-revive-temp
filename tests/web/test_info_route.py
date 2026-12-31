@@ -119,3 +119,12 @@ def test_1413_text(client):
         assert "1413" in _dest_row(html, name), name
     for name in ("천상", "삼산", "시청", "태화강역", "현대중공업", "울산역"):
         assert "1413" not in _dest_row(html, name), name
+
+
+def test_english_keeps_the_same_cautions_as_korean(client):
+    """이용 안내의 영어 문장에도 진목회관에 서지 않는 1115·일부 편 주의와 1413 의 구영리 경유가 있다.
+    영어만 읽는 사람이 1115 를 타고 진목회관에서 갈아타려 하지 않게 한다."""
+    html = client.get("/info").data.decode("utf-8")
+    assert "Bus 1115 does not stop at Jinmokhoegwan." in html
+    assert "Some trips on these routes also skip it, so check the destination sign." in html
+    assert "via Guyoung-ri (Umirin, Beomseo police box) over Ulsan Bridge" in html

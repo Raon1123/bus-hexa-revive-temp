@@ -253,6 +253,18 @@ def test_via_section_hides_directions_skipping_unist(client):
     assert not re.search("[가-힣]", en_via), re.findall("[가-힣]+", en_via)
 
 
+def test_via_note_says_loop_buses_skip_unist_on_the_way_back(client):
+    """오는 편 화면 안내: 413·543 순환은 울산역에서 돌아올 때 UNIST 에 서지 않고, 석남사↔울산역 413 편은
+    진목회관에 서지 않는다(TAGO 경유정류소). 순환을 타면 UNIST입구에 내린다고 오해하지 않게 한다."""
+    c, _ = client
+    ko = c.get("/ktx?dir=in").get_data(as_text=True)
+    assert "울산역에서 돌아올 때는 서지 않아 진목회관에서 갈아탑니다" in ko
+    assert "울산역↔석남사만 다니는 413 편은 진목회관에 서지 않습니다" in ko
+    en = c.get("/ktx?dir=in&lang=en").get_data(as_text=True)
+    assert "coming back from the station they do not, so change at Jinmok Hall" in en
+    assert "between Ulsan Station and Seoknamsa do not stop at Jinmok Hall" in en
+
+
 def test_ktx_page_says_which_trips_of_a_bus_are_missing(client):
     """한 번호의 일부 편만 소요를 모르면 그 기점만 '출발 편만'으로 적는다(413 석남사 출발, ko·en)."""
     c, data_dir = client

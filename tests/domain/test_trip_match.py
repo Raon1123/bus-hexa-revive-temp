@@ -112,3 +112,26 @@ def test_variant_and_mainline_both_plausible_is_dropped():
     assert match_trips(records, both) == []
     only = timetable(율리=["05:30"])
     assert [r.key for r in match_trips(records, only)] == ["율리"]
+
+
+def test_stale_origin_position_does_not_pick_a_much_later_departure():
+    """실측(2026-12-31) 314 2406 호: 이미 달리던 차가 18:33 에 순번 1(남은 21)로 처음 보이고 81초 뒤 순번 9 로
+    뛰었다. 진목회관 18:51:50 통과. 첫 관측보다 12분 뒤 출발(18:45)에 맞춰 6.8분짜리 표본을 만들면 안 된다."""
+    rec = Rec(t("18:51"), J, "196000715", "2406", t("18:33"), 21)
+    assert match_trips([rec], timetable(율리=["18:00", "18:45"])) == []
+
+
+def test_bus_waiting_at_origin_may_leave_shortly_after_first_seen():
+    """순번 1 에서는 출발 전 대기가 보이므로 첫 관측 뒤 5분 안의 출발은 맞춘다(523 실측 4분). 넘으면 버린다."""
+    rec = Rec(t("07:40"), J, "R", "A", t("06:56"), 39)              # 순번 1
+    assert one([rec], timetable(기점=["07:00", "08:00"])) == [("기점", t("07:00"))]
+    assert one([rec], timetable(기점=["07:01", "07:02"])) == []      # 두 편이 붙어 애매
+    assert one([rec], timetable(기점=["07:01"])) == [("기점", t("07:01"))]
+    assert one([rec], timetable(기점=["07:02"])) == []
+
+
+def test_early_departure_seen_past_origin_is_allowed_only_within_the_wait():
+    """앞 순번에서 처음 본 차도 조발이면 편 시각이 첫 관측보다 늦다 — 5분까지만 맞춘다."""
+    rec = Rec(t("07:40"), J, "R", "A", t("07:09"), 30)              # 순번 10, 역산 07:00
+    assert one([rec], timetable(기점=["07:14"])) == [("기점", t("07:14"))]
+    assert one([rec], timetable(기점=["07:15"])) == []

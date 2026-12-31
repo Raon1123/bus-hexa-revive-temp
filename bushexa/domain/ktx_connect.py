@@ -19,8 +19,8 @@
   그다음 번호순.
 
 두 안이 모두 없는 열차(첫차 전·막차 뒤)는 표에서 뺀다. 소요는 구간 소요 프로필(``services/leg_profile``,
-요일구분·시간대별 중앙값)로 계산한다. 표본이 ``KTX_LEG_REAL_MIN_N`` 미만인 구간은 ``KTX_LEG_PROXIES`` 의
-근사 구간을 이어 붙이고, 근사도 없으면 모르는 값이다. 그래서 계산에 못 넣은 버스는 ``BusStatus`` 로
+요일구분·시간대별 중앙값)로 계산한다. ② 안의 구간은 요일구분과 평일의 표본이 모두 ``KTX_LEG_REAL_MIN_N``
+미만이면 ``KTX_LEG_PROXIES`` 의 근사 구간을 이어 붙이고, 근사도 없으면 모르는 값이다. 그래서 계산에 못 넣은 버스는 ``BusStatus`` 로
 남긴다(조용히 숨기지 않는다). 중앙값으로 짝짓되, 늦는 날(p90)·이른 날(p10)에 환승 최소 시간이 모자라는
 짝은 ``tight`` 로 표시한다. 입력은 모두 주입한다 — 파일·API·DB 를 읽지 않는다.
 """
@@ -210,12 +210,13 @@ def leg_or_proxy(profile: dict | None, leg: str, day: int,
                  minute: float) -> tuple[LegEstimate | None, bool]:
     """실측 표본이 ``KTX_LEG_REAL_MIN_N`` 이상이면 그 구간, 아니면 근사 구간을 이어 붙인 값.
 
-    근사가 없는 구간은 표본이 모자라면 값 없음(None)이다. 근사에 쓰는 구간에도 같은 기준을 적용한다.
+    실측은 요일구분 → 평일 순으로 찾는다(요일 표본이 1~19건 쌓였다고 평일 값을 버리지 않는다). 근사가 없는 구간은 표본이 모자라면 값 없음(None)이다. 근사에 쓰는 구간에도 같은 기준을 적용한다.
     반환: (소요, 근사 여부). 근사 구간은 앞 구간 중앙값만큼 시각을 옮겨 가며 더한다.
     """
-    entry = _day_entry(profile, leg, day)
-    if entry and (entry.get("all") or {}).get("n", 0) >= KTX_LEG_REAL_MIN_N:
-        return leg_estimate(profile, leg, day, minute), False
+    for d in (day, 0):
+        entry = _day_entry(profile, leg, d)
+        if entry and (entry.get("all") or {}).get("n", 0) >= KTX_LEG_REAL_MIN_N:
+            return leg_estimate(profile, leg, d, minute), False
     parts = KTX_LEG_PROXIES.get(leg)
     if not parts:
         return None, False
@@ -329,6 +330,7 @@ def reference_date(today: datetime.date, day: int, holiday_set: set[str],
 
 
 # ── ① 513 직행 ──────────────────────────────────────────────────────────────
+# 513 구간은 근사가 없는 원래 표라 표본 수와 무관하게 저장된 값을 쓴다(``leg_estimate``).
 
 @dataclass(frozen=True)
 class _BusOut:
@@ -341,15 +343,15 @@ class _BusOut:
 def _outbound_buses(bus_times: list[str], profile: dict | None, day: int) -> list[_BusOut]:
     out = []
     for a in _minutes(bus_times):
-        to_unist, _ = leg_or_proxy(profile, "deokha_unist", day, a)
+        to_unist = leg_estimate(profile, "deokha_unist", day, a)
         if to_unist is None:
             continue
         b = a + to_unist.p50
-        to_station, _ = leg_or_proxy(profile, "unist_station", day, b)
+        to_station = leg_estimate(profile, "unist_station", day, b)
         if to_station is None:
             continue
         c = b + to_station.p50
-        direct, _ = leg_or_proxy(profile, "deokha_station", day, a)
+        direct = leg_estimate(profile, "deokha_station", day, a)
         late = a + direct.p90 if direct else b + (to_unist.p90 - to_unist.p50) + to_station.p90
         out.append(_BusOut(a, b, c, max(c, late)))
     return out
@@ -366,11 +368,11 @@ class _BusIn:
 def _inbound_buses(bus_times: list[str], profile: dict | None, day: int) -> list[_BusIn]:
     out = []
     for a in _minutes(bus_times):
-        to_station, _ = leg_or_proxy(profile, "samnam_station", day, a)
+        to_station = leg_estimate(profile, "samnam_station", day, a)
         if to_station is None:
             continue
         c = a + to_station.p50
-        to_unist, _ = leg_or_proxy(profile, "station_unist", day, c)
+        to_unist = leg_estimate(profile, "station_unist", day, c)
         if to_unist is None:
             continue
         out.append(_BusIn(a, c, a + to_station.p10, c + to_unist.p50))
