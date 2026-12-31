@@ -29,6 +29,10 @@ data/debug/
 data/route_map_ab.json*
 data/route_map_ab.db*
 
+# 방학 기간(관리자 화면이 쓰는 런타임 파일)
+data/vacation_periods.json
+data/vacation_periods.json.lock
+
 # 철도 시간표 캐시 (cache-refresh 워커가 TAGO 에서 매일 재생성)
 data/rail_timetable.json
 data/rail_timetable.json.lock

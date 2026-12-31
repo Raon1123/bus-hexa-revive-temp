@@ -288,3 +288,34 @@ def test_non_loop_route_ignores_class(tmp_path):
     crawl_all_timetables(client, out_dir=tmp_path, only={"713"})
     data = json.loads((tmp_path / "713.json").read_text(encoding="utf-8"))
     assert data["0"] == {"명촌": ["05:30"], "UNIST": ["06:00"]}
+
+
+def test_vacation_crawl_writes_only_vacation_dir(tmp_path, monkeypatch):
+    """방학 크롤은 dayOfWeek 3~5 를 받아 형제 폴더 timetable_vacation 에 요일 키 0/1/2 로 쓰고,
+    평상시 폴더의 파일은 바꾸지 않는다."""
+    normal = tmp_path / "timetable"
+    normal.mkdir()
+    (normal / "513.json").write_text('{"sentinel": true}', encoding="utf-8")
+    monkeypatch.setenv("BUSHEXA_TIMETABLE_DIR", str(normal))
+    client = FakeTimetableClient([TimetableRow("05:30", 1), TimetableRow("06:15", 2)], total=2)
+
+    crawl_all_timetables(client, vacation=True)
+
+    assert {day for _r, day, _p in client.requested} == {3, 4, 5}
+    assert [p.name for p in normal.iterdir()] == ["513.json"]
+    assert (normal / "513.json").read_text(encoding="utf-8") == '{"sentinel": true}'
+    data = json.loads((tmp_path / "timetable_vacation" / "513.json").read_text(encoding="utf-8"))
+    assert set(data) == {"0", "1", "2"}
+
+
+def test_vacation_crawl_all_empty_is_not_a_failure(tmp_path):
+    """방학 크롤에서 전 요일 0행인 노선(327)은 '방학 표 없음'이다. 실패로 세지 않고 파일을 쓰지 않으며
+    이미 있는 방학 파일은 남긴다."""
+    existing = tmp_path / "713.json"
+    existing.write_text('{"old": true}', encoding="utf-8")
+
+    written = crawl_all_timetables(FakeTimetableClient([], total=0), vacation=True, out_dir=tmp_path)
+
+    assert written == {}
+    assert [p.name for p in tmp_path.iterdir()] == ["713.json"]
+    assert existing.read_text(encoding="utf-8") == '{"old": true}'

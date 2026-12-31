@@ -6,17 +6,49 @@
 {% block content %}
 <h2 id="timetable-index">시간표 편집</h2>
 
+<p id="timetable-today">{{ today.isoformat() }} 오늘 적용: {{ today_label }}</p>
+
+<section id="vacation-periods">
+    <h3>방학 기간</h3>
+    <p>방학 기간(시작일과 종료일 포함)에는 공개 화면이 방학 표를 씁니다. 방학 표가 없는 노선은 평상시 표를 쓰고,
+       특별 시간표를 배정한 날은 특별 시간표가 먼저입니다.</p>
+    {% if periods %}
+        <ul>
+            {% for period in periods %}
+                <li>
+                    {{ period.start }} ~ {{ period.end }}
+                    <form method="post" action="{{ url_for('admin.vacation_delete') }}">
+                        <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+                        <input type="hidden" name="start" value="{{ period.start }}">
+                        <input type="hidden" name="end" value="{{ period.end }}">
+                        <button type="submit" class="btn-danger-sm"
+                                onclick="return confirm('{{ period.start }} ~ {{ period.end }} 기간을 삭제하시겠습니까?')">삭제</button>
+                    </form>
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <p class="empty">등록된 방학 기간 없음</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('admin.vacation_add') }}">
+        <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
+        <label>시작일 <input type="date" name="start" required></label>
+        <label>종료일 <input type="date" name="end" required></label>
+        <button type="submit">기간 추가</button>
+    </form>
+</section>
+
 {# ── 수동 재크롤 (TP-010) — 울산 API에서 전 노선 시간표를 즉시 갱신 ── #}
 <section id="recrawl" aria-live="polite">
     <h3>시간표 수동 갱신 (전 노선 재크롤)</h3>
-    <p>울산 BIS API에서 5개 노선 시간표를 즉시 다시 가져옵니다.
-       실패한 노선은 기존 시간표가 보존됩니다.</p>
+    <p>울산 BIS API에서 전 노선 시간표를 즉시 다시 가져옵니다.
+       실패한 노선은 기존 시간표가 보존됩니다. 방학 표 받기를 고르면 방학 표만 받고 평상시 표는 덮지 않습니다.</p>
     <form id="recrawl-form"
           method="post"
           action="{{ url_for('admin.timetable_recrawl') }}">
         <input type="hidden" name="csrf_token" value="{{ session['csrf_token'] }}">
         <label>
-            <input type="checkbox" name="vacation" value="on"> 방학 모드
+            <input type="checkbox" name="vacation" value="on"> 방학 표 받기 (평상시 시간표는 덮지 않음)
         </label>
         <button type="submit">재크롤 시작</button>
     </form>

@@ -154,7 +154,7 @@ uv run bushexa arrival-loop
 | `bushexa arrival-loop` | 울산 도착정보 캐시 폴러 (`--poll 7`) |
 | `bushexa crawl-once` | 수동 1회 크롤 (`--route <ID> [--dry-run]`) |
 | `bushexa init-db` | DB 스키마 생성 (`--reset` 시 통과 로그 비우기) |
-| `bushexa crawl-timetable` | 시간표 재크롤 (`--vacation` 방학 모드) |
+| `bushexa crawl-timetable` | 시간표 재크롤 (`--vacation` 은 방학 표만 `data/timetable_vacation/` 에 받고 평상시 시간표는 덮지 않음) |
 
 ---
 

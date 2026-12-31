@@ -67,6 +67,11 @@ def timetable_dir() -> Path:
     return Path(os.environ.get("BUSHEXA_TIMETABLE_DIR", _DEFAULT_DIR))
 
 
+def vacation_timetable_dir() -> Path:
+    """방학 시간표 JSON 디렉터리 — ``timetable_dir()`` 의 형제 ``timetable_vacation``. 형식은 평상시와 같다."""
+    return timetable_dir().parent / "timetable_vacation"
+
+
 def _route_path(bus_number, base: Path | None) -> Path:
     return (Path(base) if base is not None else timetable_dir()) / f"{bus_number}.json"
 

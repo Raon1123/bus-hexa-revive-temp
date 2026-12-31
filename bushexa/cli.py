@@ -402,7 +402,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--reset", action="store_true", help="bus_timelog 비우기")
 
     p_tt = sub.add_parser("crawl-timetable", help="Re-crawl Ulsan timetables")
-    p_tt.add_argument("--vacation", action="store_true", help="방학 시간표 모드")
+    p_tt.add_argument("--vacation", action="store_true", help="방학 표를 timetable_vacation 폴더에 받기(평상시 시간표는 덮지 않음)")
     p_tt.add_argument("--only", nargs="+", metavar="BUSNO", help="이 노선 번호만 갱신(새 노선 추가 때 기존 파일 보존)")
 
     p_rail = sub.add_parser("crawl-rail", help="Refresh KTX/동해선 rail timetables now")
