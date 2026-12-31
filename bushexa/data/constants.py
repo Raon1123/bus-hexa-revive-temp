@@ -355,6 +355,38 @@ PASSAGE_DEDUPE_SECONDS = 600      # 같은 (정류장, route_id, 차량)을 다�
 # 이 시간이 지나면 지난 도착정보를 숨긴다. 관리자가 폴링 주기를 늘리면 주기의 3배까지 늘린다.
 ARRIVAL_CACHE_MAX_AGE_SECONDS = 180
 
+# ── 편 맞추기: 통과 기록의 차가 몇 시 출발인가 (domain/trip_match) ────────────────
+JINMOK_STOP_IDS = ("196040236", "196040205")   # 진목회관 (UNIST 방면, 시내 방면) — 환승 고정점
+# route_id: (번호, 시간표 키, 기점, {통과 기록 정류장: 기점을 1 로 센 순번}). 순번은 TAGO 경유정류소(2026-12-31).
+# 413·543 의 변형 route_id 는 여기에만 있다(TAGO 위치는 쫓지 않는다).
+PASSAGE_TRIP_ROUTES = {
+    "196000434": ("523", "명촌", "999000149", {"193040422": 5, "196040236": 40, "196015429": 53}),
+    "196000435": ("523", "삼남", "199000127", {"196015414": 16, "196040205": 28}),
+    "196900710": ("318", "언양", "196030401", {"196015414": 12, "196040205": 25}),
+    "196900711": ("318", "명촌", "999000149", {"195070904": 5, "196040236": 49, "196015429": 61}),
+    "196000715": ("314", "율리", "196030504", {"196040236": 23, "196015429": 37}),
+    "196000716": ("314", "통도사", "388000264", {"196015414": 22, "196040205": 36}),
+    "196900818": ("327", "삼남", "199000127", {"196015414": 21, "196040205": 36}),
+    "196900819": ("327", "명촌", "999000149", {"193040422": 5, "196040236": 41, "196015429": 55}),
+    "196000379": ("413", "율리", "196030504",
+                  {"196040236": 29, "196015429": 42, "196015414": 105, "196040205": 118}),
+    "196000380": ("413", "율리 (석남사행)", "196030504", {"196040236": 29, "196015429": 42}),
+    "196000381": ("413", "석남사", "196030201", {"196015414": 31, "196040205": 44}),
+    "196000504": ("413", "구언양", "196030348", {"196015414": 7, "196040205": 20}),
+    "196000439": ("543", "덕하", "196040142",
+                  {"193040104": 7, "196040236": 51, "196015429": 64, "196015414": 86, "196040205": 100}),
+    "196000440": ("543", "덕하 (양우내안애행)", "196040142",
+                  {"193040104": 7, "196040236": 51, "196015429": 64}),
+    "196000441": ("543", "양우내안애", "196015619", {"196015414": 11, "196040205": 25}),
+}
+# 도착정보가 변형 편을 본선 route_id 로 줄 수 있어(미확인) 그 route_id 의 기록은 변형도 후보로 본다.
+PASSAGE_ROUTE_ALIASES = {
+    "196000379": ("196000380", "196000381", "196000504"),
+    "196000439": ("196000440", "196000441"),
+}
+KTX_TRIP_MIN_FRACTION = 0.75   # 처음 본 자리가 기점~진목회관 구간의 이 비율 이상 앞이어야 쓴다
+KTX_TRIP_MAX_DIFF_MIN = 20     # 역산 시각과 편 출발의 차가 이보다 크면 버린다(안전장치, 잠정값)
+
 # TAGO 정류장 ID 가 바뀐 곳(2026-12-31 확인): {옛 ID: 새 ID}. 옛 ID 로 남은 지난 통과기록은
 # 읽을 때 새 ID 로 바꿔 읽는다(services/leg_profile, domain/running).
 RETIRED_STOP_IDS = {
@@ -591,21 +623,67 @@ KTX_LEGS.update({
     "t543_jinmok_station": ("196000439", "196040236", "196015429"),
     "t543_origin_station": ("196000439", "196040142", "196015414"),   # 543 덕하 → (한 바퀴) 울산역(시내 방면)
     "t543_station_jinmok": ("196000439", "196015414", "196040205"),
+    "t327_origin_jinmok":  ("196900819", "999000149", "196040236"),   # 327 명촌 → 진목회관(UNIST)
+    "t327_jinmok_station": ("196900819", "196040236", "196015429"),
+    "t327_origin_station": ("196900818", "199000127", "196015414"),   # 327 삼남 → 울산역(시내 방면)
+    "t327_station_jinmok": ("196900818", "196015414", "196040205"),
+    # 변형 운행편의 오는 편(기점이 본선과 다르다). 진목회관 ↔ 울산역은 본선 구간을 같이 쓴다.
+    "t413_seoknamsa_station":  ("196000381", "196030201", "196015414"),   # 413 석남사 → 울산역(시내 방면)
+    "t413_guyangyang_station": ("196000504", "196030348", "196015414"),   # 413 구언양 → 울산역(시내 방면)
+    "t543_yangwoo_station":    ("196000441", "196015619", "196015414"),   # 543 양우내안애 → 울산역(시내 방면)
     "unist_jinmok_1413":    ("196000780", "196040233", "196040205"),
     "kkotbawi_jinmok_1413": ("196000781", "199000122", "196040236"),
     "jinmok_unist_1413":    ("196000781", "196040236", "999000145"),
 })
-# 진목회관 환승 상대 버스. 항목: (번호,
-#   가는 편 (시간표 키, 기점→진목회관(UNIST) 구간, 진목회관→울산역 구간),
-#   오는 편 (시간표 키, 기점→울산역(시내) 구간 | None(울산역 기점), 울산역→진목회관(시내) 구간))
+# 진목회관 환승 상대 버스. 항목: (번호, 가는 편 목록, 오는 편 목록). 방향마다 시간표 키(운행편)가 여럿일 수 있다.
+#   가는 편 (시간표 키, 기점→진목회관(UNIST) 구간, 진목회관→울산역 구간)
+#   오는 편 (시간표 키, 기점→울산역(시내) 구간 | None(울산역 기점), 울산역→진목회관(시내) 구간)
+# 5001 구간(l5001_*)은 TAGO 통과기록(bus_timelog), 나머지(t*)는 도착정보 통과 기록(stop_passage)으로 잰다.
 JINMOK_TRUNKS = (
-    ("5001", ("꽃바위", "l5001_origin_jinmok", "l5001_jinmok_station"), ("울산역", None, "l5001_station_jinmok")),
-    ("523", ("명촌", "t523_origin_jinmok", "t523_jinmok_station"), ("삼남", "t523_origin_station", "t523_station_jinmok")),
-    ("318", ("명촌", "t318_origin_jinmok", "t318_jinmok_station"), ("언양", "t318_origin_station", "t318_station_jinmok")),
-    ("314", ("율리", "t314_origin_jinmok", "t314_jinmok_station"), ("통도사", "t314_origin_station", "t314_station_jinmok")),
-    ("413", ("율리", "t413_origin_jinmok", "t413_jinmok_station"), ("율리", "t413_origin_station", "t413_station_jinmok")),
-    ("543", ("덕하", "t543_origin_jinmok", "t543_jinmok_station"), ("덕하", "t543_origin_station", "t543_station_jinmok")),
+    ("5001",
+     (("꽃바위", "l5001_origin_jinmok", "l5001_jinmok_station"),),
+     (("울산역", None, "l5001_station_jinmok"),)),
+    ("523",
+     (("명촌", "t523_origin_jinmok", "t523_jinmok_station"),),
+     (("삼남", "t523_origin_station", "t523_station_jinmok"),)),
+    ("318",
+     (("명촌", "t318_origin_jinmok", "t318_jinmok_station"),),
+     (("언양", "t318_origin_station", "t318_station_jinmok"),)),
+    ("314",
+     (("율리", "t314_origin_jinmok", "t314_jinmok_station"),),
+     (("통도사", "t314_origin_station", "t314_station_jinmok"),)),
+    ("327",
+     (("명촌", "t327_origin_jinmok", "t327_jinmok_station"),),
+     (("삼남", "t327_origin_station", "t327_station_jinmok"),)),
+    ("413",
+     (("율리", "t413_origin_jinmok", "t413_jinmok_station"),
+      ("율리 (석남사행)", "t413_origin_jinmok", "t413_jinmok_station")),
+     (("율리", "t413_origin_station", "t413_station_jinmok"),
+      ("석남사", "t413_seoknamsa_station", "t413_station_jinmok"),
+      ("구언양", "t413_guyangyang_station", "t413_station_jinmok"))),
+    ("543",
+     (("덕하", "t543_origin_jinmok", "t543_jinmok_station"),
+      ("덕하 (양우내안애행)", "t543_origin_jinmok", "t543_jinmok_station")),
+     (("덕하", "t543_origin_station", "t543_station_jinmok"),
+      ("양우내안애", "t543_yangwoo_station", "t543_station_jinmok"))),
 )
+
+
+def _passage_legs() -> tuple[dict, frozenset]:
+    """``JINMOK_TRUNKS`` 의 t* 구간 → ({기점 구간: (번호, (시간표 키, …))}, 두 정류장 통과 짝 구간)."""
+    origin: dict[str, tuple[str, list[str]]] = {}
+    pair: set[str] = set()
+    for busno, outs, ins in JINMOK_TRUNKS:
+        if busno == "5001":
+            continue
+        for key, origin_leg, pair_leg in outs + ins:
+            origin.setdefault(origin_leg, (busno, []))[1].append(key)
+            pair.add(pair_leg)
+    return {leg: (busno, tuple(keys)) for leg, (busno, keys) in origin.items()}, frozenset(pair)
+
+
+# 도착정보 통과 기록(stop_passage)에서 재는 구간: 기점 구간은 편 맞추기, 짝 구간은 같은 차량의 두 통과.
+KTX_PASSAGE_ORIGIN_LEGS, KTX_PASSAGE_PAIR_LEGS = _passage_legs()
 # 관리자 화면 표시 이름
 KTX_LEG_LABELS = {
     "deokha_unist": "513 덕하 → UNIST", "unist_station": "513 UNIST → 울산역",
@@ -632,20 +710,23 @@ KTX_LEG_LABELS = {
     "t413_origin_station": "413 율리 → 울산역", "t413_station_jinmok": "413 울산역 → 진목회관",
     "t543_origin_jinmok": "543 덕하 → 진목회관", "t543_jinmok_station": "543 진목회관 → 울산역",
     "t543_origin_station": "543 덕하 → 울산역", "t543_station_jinmok": "543 울산역 → 진목회관",
+    "t327_origin_jinmok": "327 명촌 → 진목회관", "t327_jinmok_station": "327 진목회관 → 울산역",
+    "t327_origin_station": "327 삼남 → 울산역", "t327_station_jinmok": "327 울산역 → 진목회관",
+    "t413_seoknamsa_station": "413 석남사 → 울산역", "t413_guyangyang_station": "413 구언양 → 울산역",
+    "t543_yangwoo_station": "543 양우내안애 → 울산역",
     "unist_jinmok_1413": "1413 UNIST → 진목회관", "kkotbawi_jinmok_1413": "1413 꽃바위 → 진목회관",
     "jinmok_unist_1413": "1413 진목회관 → UNIST",
 }
-# 구간 → 기록이 모자랄 때 이어 붙일 근사 구간(순서대로 더한다). 진목회관 ↔ 울산역은 환승 상대가 모두 같은 길이라
-# 513 구간으로, 1413 의 UNIST ↔ 진목회관은 753 구간으로 근사한다. 기점 → 진목회관·울산역(523·318·314·413·543)과
-# 1413 꽃바위 → 진목회관은 근사하지 않는다(정류장이 겹치는 비율이 낮고 기점이 다르다).
+# 구간 → 기록이 모자랄 때 이어 붙일 근사 구간(순서대로 더한다, 명세 04 §3.2). 진목회관 ↔ 울산역은 513 과 정류장이
+# 거의 같은 327·543 만, 327 삼남 → 울산역은 513 삼남 구간으로, 1413 의 UNIST ↔ 진목회관은 753 구간으로 근사한다.
+# 523·318·314·413 의 진목회관 ↔ 울산역은 사연으로 지나 길이 다르고, 위에 없는 기점 → 진목회관·울산역과
+# 1413 꽃바위 → 진목회관은 정류장이 겹치는 비율이 낮아 근사하지 않는다(표본이 모일 때까지 모름).
 KTX_LEG_PROXIES = {
     "l5001_station_jinmok": ("p513_station_jinmok",),
     "l5001_origin_jinmok": ("p1115_kkotbawi_gulhwa", "p513_gulhwa_jinmok"),
     "l5001_jinmok_station": ("p513_jinmok_station",),
-    "t523_jinmok_station": ("p513_jinmok_station",), "t523_station_jinmok": ("p513_station_jinmok",),
-    "t318_jinmok_station": ("p513_jinmok_station",), "t318_station_jinmok": ("p513_station_jinmok",),
-    "t314_jinmok_station": ("p513_jinmok_station",), "t314_station_jinmok": ("p513_station_jinmok",),
-    "t413_jinmok_station": ("p513_jinmok_station",), "t413_station_jinmok": ("p513_station_jinmok",),
+    "t327_jinmok_station": ("p513_jinmok_station",), "t327_station_jinmok": ("p513_station_jinmok",),
+    "t327_origin_station": ("samnam_station",),
     "t543_jinmok_station": ("p513_jinmok_station",), "t543_station_jinmok": ("p513_station_jinmok",),
     "unist_jinmok_1413": ("unist_jinmok_753",),
     "jinmok_unist_1413": ("jinmok_unist_753",),

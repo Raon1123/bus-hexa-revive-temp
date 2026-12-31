@@ -13,6 +13,10 @@ from bushexa.data.constants import (
     KTX_LEG_LABELS,
     KTX_LEG_PROXIES,
     KTX_LEGS,
+    KTX_PASSAGE_ORIGIN_LEGS,
+    KTX_PASSAGE_PAIR_LEGS,
+    PASSAGE_STOPS,
+    PASSAGE_TRIP_ROUTES,
     ROUTEID,
     STOP_IDS,
     TRACKED_ROUTES,
@@ -61,31 +65,70 @@ def test_327_timetable_is_20_runs_each_way():
             "삼남": (20, "05:30", "22:30"), "명촌": (20, "05:30", "22:30")}
 
 
-def test_every_leg_uses_tracked_stops_and_has_label():
-    """구간의 두 정류장은 그 노선의 정류장 목록에 있어야 한다. 근사 구간은 있는 구간만 가리키고 표시 이름이 있다."""
-    routes = {**TRACKED_ROUTES, **VIA_STATION_ROUTES}
-    bad = [name for name, (rid, a, b) in KTX_LEGS.items()
-           if a not in routes[rid][3] or b not in routes[rid][3]]
-    assert bad == []
+def test_every_leg_has_a_record_source_and_label():
+    """구간은 기록이 쌓이는 곳에서 재야 한다: bus_timelog 구간은 두 정류장이 추적 정류장, 통과 기록(stop_passage)
+    구간은 도착 정류장이 판정 정류장이고 기점 구간의 출발은 그 route_id 의 기점. 표시 이름과 근사 구간도 확인."""
+    passage_legs = set(KTX_PASSAGE_ORIGIN_LEGS) | KTX_PASSAGE_PAIR_LEGS
+    assert not set(KTX_PASSAGE_ORIGIN_LEGS) & KTX_PASSAGE_PAIR_LEGS
+    assert passage_legs == {n for n in KTX_LEGS if n.startswith("t") and n[1].isdigit()}
+    for name, (rid, a, b) in KTX_LEGS.items():
+        if name not in passage_legs:
+            assert a in TRACKED_ROUTES[rid][3] and b in TRACKED_ROUTES[rid][3], name
+            continue
+        _bus, _key, origin, ords = PASSAGE_TRIP_ROUTES[rid]
+        assert b in PASSAGE_STOPS and b in ords, name
+        if name in KTX_PASSAGE_ORIGIN_LEGS:
+            assert a == origin, name
+        else:
+            assert a in PASSAGE_STOPS and ords[a] < ords[b], name
     assert set(KTX_LEGS) <= set(KTX_LEG_LABELS)
     assert {p for parts in KTX_LEG_PROXIES.values() for p in parts} <= set(KTX_LEGS)
     assert set(KTX_LEG_PROXIES) <= set(KTX_LEGS)
 
 
 def test_jinmok_trunks_legs_and_timetable_keys():
-    """환승 상대 6개 버스의 구간은 그 번호 노선에서 진목회관·울산역을 잇고, 시간표 키가 저장 파일에 요일마다 있다."""
-    assert [t[0] for t in JINMOK_TRUNKS] == ["5001", "523", "318", "314", "413", "543"]
-    for busno, (out_key, to_jinmok, to_station), (in_key, to_station_in, to_jinmok_in) in JINMOK_TRUNKS:
-        for leg in (to_jinmok, to_station, to_station_in, to_jinmok_in):
-            if leg is not None:
-                assert {**TRACKED_ROUTES, **VIA_STATION_ROUTES}[KTX_LEGS[leg][0]][0] == busno, leg
-        assert (KTX_LEGS[to_jinmok][2], KTX_LEGS[to_station][1]) == ("196040236", "196040236")
-        assert KTX_LEGS[to_station][2] in ("196015429", "196015415")
-        assert KTX_LEGS[to_jinmok_in][1] in ("196015414", "196015416")
-        assert KTX_LEGS[to_jinmok_in][2] == "196040205"
+    """환승 상대 7개 버스의 구간은 그 번호에서 진목회관·울산역을 잇고, 시간표 키(운행편)가 저장 파일에 요일마다
+    있으며 평일에는 비어 있지 않다. 413·543 은 방향마다 키가 여럿이다."""
+    assert [t[0] for t in JINMOK_TRUNKS] == ["5001", "523", "318", "314", "327", "413", "543"]
+    bus_of = {rid: meta[0] for rid, meta in TRACKED_ROUTES.items()}
+    bus_of.update({rid: meta[0] for rid, meta in PASSAGE_TRIP_ROUTES.items() if rid not in TRACKED_ROUTES})
+    for busno, outs, ins in JINMOK_TRUNKS:
         data = json.loads((_TIMETABLE_DIR / f"{busno}.json").read_text(encoding="utf-8"))
-        for day in ("0", "1", "2"):
-            assert data[day].get(out_key) and data[day].get(in_key), (busno, day)
+        for key, to_jinmok, to_station in outs:
+            assert bus_of[KTX_LEGS[to_jinmok][0]] == bus_of[KTX_LEGS[to_station][0]] == busno
+            assert (KTX_LEGS[to_jinmok][2], KTX_LEGS[to_station][1]) == ("196040236", "196040236")
+            assert KTX_LEGS[to_station][2] in ("196015429", "196015415")
+        for key, to_station_in, to_jinmok_in in ins:
+            if to_station_in is not None:
+                assert bus_of[KTX_LEGS[to_station_in][0]] == busno
+                assert KTX_LEGS[to_station_in][2] == "196015414"
+            assert bus_of[KTX_LEGS[to_jinmok_in][0]] == busno
+            assert KTX_LEGS[to_jinmok_in][1] in ("196015414", "196015416")
+            assert KTX_LEGS[to_jinmok_in][2] == "196040205"
+        for key, _a, _b in outs + ins:
+            assert data["0"].get(key), (busno, key)
+            assert all(key in data[day] for day in ("1", "2")), (busno, key)
+    keys = {t[0]: ([o[0] for o in t[1]], [i[0] for i in t[2]]) for t in JINMOK_TRUNKS}
+    assert keys["413"] == (["율리", "율리 (석남사행)"], ["율리", "석남사", "구언양"])
+    assert keys["543"] == (["덕하", "덕하 (양우내안애행)"], ["덕하", "양우내안애"])
+
+
+def test_passage_trip_routes_match_class_and_via_tables():
+    """통과 기록 route_id 표의 번호·시간표 키는 울산역 경유 노선 표·운행편(CLASS) 표와 어긋나지 않는다."""
+    for rid, (busno, _label, key, _stops) in VIA_STATION_ROUTES.items():
+        assert PASSAGE_TRIP_ROUTES[rid][:2] == (busno, key)
+    class_keys = {(bus, row[1]) for bus, rows in VIA_STATION_CLASSES.items() for row in rows}
+    assert {meta[:2] for meta in PASSAGE_TRIP_ROUTES.values() if meta[0] in VIA_STATION_CLASSES} <= class_keys
+
+
+def test_proxies_follow_spec_table():
+    """523·318·314·413 의 진목회관↔울산역은 513 으로 근사하지 않는다(사연으로 지나 길이 다르다). 327·543 은 근사,
+    327 삼남→울산역은 513 삼남 구간."""
+    assert not [n for n in KTX_LEG_PROXIES if n.split("_")[0] in ("t523", "t318", "t314", "t413")]
+    assert KTX_LEG_PROXIES["t327_origin_station"] == ("samnam_station",)
+    for bus in ("t327", "t543"):
+        assert KTX_LEG_PROXIES[f"{bus}_jinmok_station"] == ("p513_jinmok_station",)
+        assert KTX_LEG_PROXIES[f"{bus}_station_jinmok"] == ("p513_station_jinmok",)
 
 
 def test_1413_feeders_have_legs_and_proxies():
@@ -98,20 +141,27 @@ def test_1413_feeders_have_legs_and_proxies():
 
 
 def test_loop_origin_station_legs_allow_240_minutes():
-    """순환 413·543 의 기점 → 울산역(시내) 은 200분 짝도 표본으로 남기고, 다른 구간은 150분에서 버린다."""
-    t0 = datetime.datetime(2026, 6, 1, 6, 0)
+    """순환 413·543 의 기점 → 울산역(시내) 은 편 출발에서 200분 걸려도 표본으로 남기고(상한 240분), 다른 구간은
+    150분에서 버린다. 율리 05:30 편·덕하 05:00 편을 진목회관에서 맞춘 뒤 같은 운행의 울산역 통과를 쓴다."""
+    day = datetime.datetime(2026, 6, 1)
 
-    def ride(leg: str, vehicle: str, minutes: int) -> list[Passage]:
-        rid, a, b = KTX_LEGS[leg]
-        return [Passage(t0, a, rid, vehicle),
-                Passage(t0 + datetime.timedelta(minutes=minutes), b, rid, vehicle)]
+    def run(rid, vehicle, jinmok, station, minutes, dep):
+        ords = PASSAGE_TRIP_ROUTES[rid][3]
+        passed = dep + datetime.timedelta(minutes=30)
+        out = [Passage(passed, jinmok, rid, vehicle, True, dep, ords[jinmok] - 2),     # 기점에서 처음 봄
+               Passage(dep + datetime.timedelta(minutes=minutes), station, rid, vehicle, True, None, None)]
+        if station == "196015414":   # 사이의 울산역(언양 방면) 통과 — 없으면 150분 넘게 끊겨 다른 운행으로 본다
+            out.append(Passage(passed + datetime.timedelta(minutes=20), "196015429", rid, vehicle, True))
+        return out
 
-    passages = (ride("t413_origin_station", "A", 200) + ride("t543_origin_station", "B", 241)
-                + ride("t523_origin_station", "C", 200))
+    passages = (run("196000379", "A", "196040236", "196015414", 200, day.replace(hour=5, minute=30))
+                + run("196000439", "B", "196040236", "196015414", 241, day.replace(hour=5))
+                + run("196900819", "C", "196040236", "196015429", 151, day.replace(hour=5, minute=30)))
     legs = build_leg_profile(passages, set(), generated_at="x", sources=[])["legs"]
     assert legs["t413_origin_station"]["by_day"]["0"]["all"]["p50"] == 200
     assert legs["t543_origin_station"]["by_day"] == {}
-    assert legs["t523_origin_station"]["by_day"] == {}
+    assert legs["t327_jinmok_station"]["by_day"]["0"]["all"]["p50"] == 121
+    assert legs["t327_origin_jinmok"]["by_day"]["0"]["all"]["p50"] == 30
 
 
 def test_loop_class_keys_match_mainline_and_stored_timetables():

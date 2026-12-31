@@ -189,6 +189,7 @@ def cmd_build_leg_profile(args) -> int:
         holidays_for_span,
         save_profile,
     )
+    from bushexa.services.board_support import timetable_provider_for
     from bushexa.services.holiday_service import read_effective_holidays
     from bushexa.time_utils import KSTClock
 
@@ -202,7 +203,8 @@ def cmd_build_leg_profile(args) -> int:
     config = _load_config()
     holidays = holidays_for_span(passages, read_effective_holidays(config.data_dir))
     profile = build_leg_profile(passages, holidays, generated_at=KSTClock().now().isoformat(),
-                                sources=sources)
+                                sources=sources,
+                                timetable_for=lambda day: timetable_provider_for(config, day, holidays))
     for name, leg in profile["legs"].items():
         cells = [f"{d}:{v['all']['p50']}분(n={v['all']['n']})" for d, v in leg["by_day"].items()]
         print(f"  {name:15s} " + "  ".join(cells))

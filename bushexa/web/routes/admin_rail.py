@@ -65,6 +65,7 @@ def _profile_fn(config):
     """운영 운행 기록(bus_timelog[+logs.tsv])으로 후보 프로필을 계산해 후보 파일에 쓴다."""
     def run(*, vacation: bool, on_progress, use_tsv: bool = False) -> None:
         from bushexa.crawler.daemon import resolve_tsv_path
+        from bushexa.services.board_support import timetable_provider_for
         from bushexa.services.leg_profile import (
             build_leg_profile,
             collect_passages,
@@ -80,7 +81,8 @@ def _profile_fn(config):
             raise RuntimeError("대상 노선 통과기록이 없습니다 — 후보를 만들지 않았습니다")
         holidays = holidays_for_span(passages, read_effective_holidays(config.data_dir))
         profile = build_leg_profile(passages, holidays, generated_at=KSTClock().now().isoformat(),
-                                    sources=sources)
+                                    sources=sources,
+                                    timetable_for=lambda day: timetable_provider_for(config, day, holidays))
         save_profile(candidate_profile_path(config.data_dir), profile)
         on_progress({"stage": "summary", "ok": True,
                      "label": f"후보 프로필: 통과기록 {len(passages)}건, 기간 {profile['period']}"})

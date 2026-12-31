@@ -56,7 +56,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `db/` | `connection`(SQLite WAL·busy_timeout 5000), `schema`, `repo`(`BusLogRepo` — day 필터는 `idx >= 'YYYYMMDD_' AND idx < 'YYYYMMDD`'` 범위식이라 `(route_id, idx)` 인덱스를 탄다. LIKE 는 대소문자 비구분이라 못 탐), `repo_arrival` |
 | `crawler/` | `daemon`, `recorder`, `state`, `arrival_poller`, `stop_passage`(통과 판정기, 순수), `cache_refresh`, `timetable_crawl`, `parsers` |
 | `data/` | `constants.py`(정적 노선·정류장 메타), `timetable.py`(시간표 로드·검증·캐시) |
-| `domain/` | **순수 뷰모델 빌더** — board, board_decoy(자동 브라우저용 교란 출발 게시판, §6), busno, stops, running, unist_board, unist_timetable, busan, seoul, rail_board(발차 안내판·정차역 띠), rail_match(동해선 시각 매칭). client·clock 주입 |
+| `domain/` | **순수 뷰모델 빌더** — board, board_decoy(자동 브라우저용 교란 출발 게시판, §6), busno, stops, running, unist_board, unist_timetable, busan, seoul, rail_board(발차 안내판·정차역 띠), rail_match(동해선 시각 매칭), trip_match(통과 기록의 차를 시간표 편에 맞춤). client·clock 주입 |
 | `services/` | 파일 기반 스토어·에디터 — board_support, holiday_*, special_timetable, via_editor, changelog_editor, crawl_settings, audit_log, auth, backup, recrawl_job, *_status, log_reader, stop_cache, timetable_editor, route_map_ab(노선도 A/B 카운터) |
 | `web/` | Flask 팩토리(`app.py`: CSRF·i18n·Server-Timing·정적 캐시), `routes/`, `templates/`, `static/`, `i18n.py`, `route_diagram.py`(노선도 SVG·노선 경로 데이터), `route_lines.py`(노선별 목록 뷰모델), `scrape_guard.py`(자동 브라우저·AI 에이전트 UA 판별·교란 seed·AI 안내 주소 키·robots.txt 본문, §6) |
 
@@ -105,7 +105,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `holidays.json`(관리자 지정) / `holiday_cache.json`(API 캐시) | holiday_editor / holiday_service | atomic | 미추적 |
 | `via_overrides.json` | via_editor | atomic | 미추적 |
 | `rail_timetable.json` `{"trains": {"pairs": {"<출발>-<도착>": {"dates": {"YYYY-MM-DD": {"trains", "suspect"}}}}}, "metro": {"schedules": {"<역>:<U/D>:<01/02/03>": {"times"}}}}` | services/rail_timetable (cache-refresh·`crawl-rail`) | **locked_update_json** | ignore(런타임) |
-| `ktx_leg_profile.json` `{"period", "sources", "legs": {구간: {"by_day": {"0/1/2": {"all", "hours": {H: {n,min,p10,p50,p90,max}}}}}}}` (513 구간 소요, /ktx 입력. `min`·`max` 는 #21 부터 — 저장소 파일은 2026-09-30 생성분이라 아직 없고, 화면은 그 칸을 '–' 로 둔다) | services/leg_profile (CLI `build-leg-profile`, `/admin/rail` 후보→적용) | atomic | **추적** |
+| `ktx_leg_profile.json` `{"period", "sources", "legs": {구간: {"by_day": {"0/1/2": {"all", "hours": {H: {n,min,p10,p50,p90,max}}}}}}}` (513·환승 버스 구간 소요, /ktx 입력. 진목회관 환승 상대의 `t*` 구간은 `stop_passage` 로만 잰다 — 기점 구간은 편 맞추기 `domain/trip_match` 의 시간표 출발 → 통과, 짝 구간은 같은 차량의 두 정류장 통과. 나머지는 `bus_timelog`·TSV 로만 재고 두 기록을 섞지 않는다. `min`·`max` 는 #21 부터 — 저장소 파일은 2026-09-30 생성분이라 아직 없고, 화면은 그 칸을 '–' 로 둔다) | services/leg_profile (CLI `build-leg-profile`, `/admin/rail` 후보→적용) | atomic | **추적** |
 | `nopo_leg_profile.json` (같은 형식, 743·753·1224 → 좋은삼정병원앞 소요 실측, /busan 노포 연계 입력) | services/nopo_profile (cache-refresh 하루 1회, 기록 없으면 기존 파일 유지) | atomic | ignore |
 | `ktx_leg_profile.candidate.json` / `.prev.json` (관리자 재계산 후보·이전 값), `rail_crawl_*`·`ktx_profile_*` 잡 메타·진행 | admin_rail, recrawl_job | atomic / locked | ignore |
 | `ktx_settings.json` (연계표 환승 최소 시간 기본값 0~30분) | services/ktx_settings (`/admin/rail`) | atomic | 미추적 |
