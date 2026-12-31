@@ -1,58 +1,38 @@
 {% extends "_base.html" %}
 
-{% block title %}전체 시간표{% endblock %}
+{% block title %}{{ t('timetable.title') }}{% endblock %}
 
 {% block extra_head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/timetable.css') }}">
 {% endblock %}
 
 {% block content %}
-<h2>전체 시간표</h2>
-<p class="current-time">현재 시각: {{ snapshot.current_time }} ({{ snapshot.weekday_str }})</p>
-{% if vacation_shown %}
-<p class="vacation-notice">{{ t('timetable.vacation_notice') }}</p>
-{% endif %}
+<h2>{{ t('timetable.title') }}</h2>
 
-{# 요일 전환 — 일반 GET 링크 (F08 §4.2, TP-005) #}
-<nav class="day-selector">
-    <a href="/timetable?day=0" class="day-btn {% if snapshot.selected_day == 0 %}active{% endif %}">Weekday</a>
-    <a href="/timetable?day=1" class="day-btn {% if snapshot.selected_day == 1 %}active{% endif %}">Saturday</a>
-    <a href="/timetable?day=2" class="day-btn {% if snapshot.selected_day == 2 %}active{% endif %}">Sunday/Holiday</a>
+{# 요일 전환 — 일반 GET 링크 (F08 §4.2, TP-005). 오늘 요일은 day 없는 주소(특별편·다음 버스 표시)로 간다. #}
+<nav class="day-selector" aria-label="{{ t('timetable.day.aria') }}">
+    {% for d in (0, 1, 2) %}
+    <a href="/timetable{% if d != today_day %}?day={{ d }}{% endif %}" class="day-btn{% if snapshot.selected_day == d %} active{% endif %}"{% if snapshot.selected_day == d %} aria-current="true"{% endif %}>{{ t('ktx.day.' ~ d) }}{% if d == today_day %} · {{ t('timetable.today') }}{% endif %}</a>
+    {% endfor %}
 </nav>
 
-{# 버스 범례 — .bus-{N} CSS 클래스 사용, 인라인 style 없음 (AC-2) #}
-{% if snapshot.bus_legend %}
-<div class="bus-legend">
-    {% for busno in snapshot.bus_legend %}
-    <span class="bus-badge bus-{{ busno }}">{{ busno }}</span>
+{# 보기 방식 A/B — JS 없이 ?view= 링크로 바꾸고 서버가 센다(routes/unist_timetable.py). #}
+<nav class="tt-toggle" aria-label="{{ t('timetable.view.aria') }}">
+    {% for v in ('a', 'b') %}
+    <a href="/timetable?{% if not snapshot.is_today %}day={{ snapshot.selected_day }}&amp;{% endif %}view={{ v }}"{% if v == variant %} aria-current="true"{% endif %}>{{ t('timetable.view.' ~ v) }}</a>
     {% endfor %}
-</div>
-{% endif %}
+</nav>
 
-{# 시간표 그리드 #}
-{% if snapshot.is_empty %}
-<p class="empty-state">등록된 시간표가 없습니다.</p>
+{% if snapshot.is_today %}
+{# 휴대전화에서 지난 시간대를 펼치는 스위치. 갱신 영역 밖에 있어야 60초 갱신 뒤에도 상태가 남는다. #}
+<input type="checkbox" id="tt-fold" class="tt-fold" aria-label="{{ t('timetable.fold.aria') }}">
+<div id="tt-live" class="tt-live"
+     hx-get="/partial/timetable?view={{ variant }}"
+     hx-trigger="every 60s [document.visibilityState==='visible'], visibilitychange[document.visibilityState==='visible'] from:document"
+     hx-swap="innerHTML">
+    {% include "partial/timetable.html" %}
+</div>
 {% else %}
-<table class="timetable-grid">
-    <thead>
-        <tr>
-            <th class="hour-col">시 (Hour)</th>
-            <th>분·노선 (Minutes)</th>
-        </tr>
-    </thead>
-    <tbody>
-        {% for row in snapshot.timetable_rows %}
-        <tr class="timetable-row">
-            <td class="hour-cell">{{ row.hour }}</td>
-            <td class="minutes-cell">
-                {% for dep in row.departures %}
-                {# .bus-{N} 클래스 사용 — 인라인 style="color:" 없음 (W7 AC-2) #}
-                <span class="bus-badge bus-{{ dep.busno }}">{{ dep.minute }} ({{ dep.busno }})</span>
-                {% endfor %}
-            </td>
-        </tr>
-        {% endfor %}
-    </tbody>
-</table>
+<div class="tt-live">{% include "partial/timetable.html" %}</div>
 {% endif %}
 {% endblock %}

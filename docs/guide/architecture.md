@@ -1,6 +1,6 @@
 ---
 status: living
-last_verified: 2026-12-31 (feat/vacation-timetable)
+last_verified: 2026-12-31 (feat/timetable-readable)
 audience: 이 저장소에서 작업하는 사람·AI 세션
 ---
 
@@ -127,6 +127,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
   - **쓰기 연결 캐시**: 워커 프로세스마다 쓰기 연결 하나를 `(pid, 경로)` 키로 프로세스 수명 동안 캐시한다(`route_map_ab._conns`). 요청마다 열고 닫으면 마지막 연결을 닫을 때 WAL 체크포인트가 돌아 약 261 ms 가 걸리고 유지 연결은 0.02 ms 라서 캐시를 택했다. 동기(sync) gunicorn 워커(프로세스당 요청 1건씩 처리)를 전제로 한 설계이며, 스레드 워커로 바꾸면 연결 공유(`check_same_thread=False`)를 다시 검토해야 한다. 캐시에는 카운트·요약 값이 아니라 파일 핸들만 있으므로 I-3(웹 상태를 프로세스 메모리에 두지 않음)의 취지(워커 간 공유되지 않는 상태)와 충돌하지 않는다는 해석이며, 근거 선례는 [5.1 캐시](#51-캐시)의 board_support read 연결 캐시([PM-010](../refactor/postmortems/PM-010-read-connection-cache-cold-start-and-test-leak.md))다. 테스트 격리는 `tests/conftest.py` 의 `close_connections` 픽스처가 맡는다.
   - **테이블 생성 시점**: 앱 기동(`create_app`)에서 `CREATE TABLE IF NOT EXISTS`, 그리고 기록 때 "no such table" 이면 테이블만 다시 만든다(안전망, 이관은 안 함). 보존 기간(400일)보다 오래된 행은 기동 때 지우고, 요약은 그 기간 안의 행만 읽는다. 운영 DB 는 재시작만으로 반영되며 마이그레이션 명령은 없다.
   - **JSON 이력 이관**: `ensure_counter_store` 가 `BEGIN IMMEDIATE` 안에서 `route_map_ab_meta` 의 `legacy_json_migrated` 표시를 확인하고, 없을 때만 `route_map_ab.json` 값을 `n = n + excluded.n` 으로 더한 뒤 표시를 남긴다(워커 동시 기동에도 한 번). 이후 JSON 은 백업으로만 남는다. JSON 이 깨져 이관이 실패하면 로그만 남기고 완료 표시 없이 테이블 값만 읽으므로 관리자 대시보드는 열리고, 파일을 고치면 다음 기동·조회 때 이관된다. 배포 전제: 재시작이 워커 전체를 교체한다(배포 중 옛 코드 워커가 JSON 에 쓴 값은 반영되지 않는다).
+  - **같은 표를 쓰는 두 번째 테스트**: `/timetable` 보기 방식([services/timetable_ab.py](../../bushexa/services/timetable_ab.py))은 `tt_` 로 시작하는 이벤트를 같은 표에 쌓는다. `record`·`summary` 에 자기 이벤트 목록을 넘기고, 요약은 목록 밖의 행을 뺀다. `route_map_ab.EVENTS` 에 넣지 않는다 — 그 목록은 `/info/event` 가 브라우저에서 받는 이벤트의 근거다.
   - **알려진 한계**: 크롤러가 같은 DB 에 쓰는 동안 기록이 busy_timeout(1초)까지 기다릴 수 있고(꼬리 지연), 만료되면 그 1회 카운트는 유실되어 `route_map_ab 기록 실패` 로그만 남는다. 둘 다 받아들인 사항이다.
 - 백업 화이트리스트([services/backup.py](../../bushexa/services/backup.py)): `holidays.json`, `special_timetables.json`, `via_overrides.json`, `crawl_settings.json`, `notices.json`, `ktx_settings.json`, `vacation_periods.json`, `timetable/special/**`. `notices.json` 은 복구 때 항목 단위까지 검증한다.
 - `bushexa/web/static/data/changelog.json` 은 **시드(fallback)** 이며 2025-08 이후 갱신되지 않았다. 변경이력은 `data/changelog.json` 을 고친다.

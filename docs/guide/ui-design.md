@@ -1,6 +1,6 @@
 ---
 status: living
-last_verified: 2026-12-31 (feat/route-1413-jinmok)
+last_verified: 2026-12-31 (feat/timetable-readable)
 audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 ---
 
@@ -36,12 +36,13 @@ audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 | `partial/board_table.html` | `/partial/board` | every 15s, `innerHTML` | `board.html` 의 `#board-table` |
 | `stops_partial.html` | `/partial/stops?stop_id=` | every 10s, `outerHTML` | **조각 자신**이 hx 속성을 다시 내보냄(올바른 패턴) |
 | `unist_partial.html` | `/partial/unist` | every 30s, `outerHTML` | `unist_board.html` 의 **교체 대상 밖** 폴링 요소(`hx-target="#unist-grid"`) — PERF-06 으로 해결 |
+| `partial/timetable.html` | `/partial/timetable?view=a\|b` | every 60s, `innerHTML` | `unist_timetable.html` 의 `#tt-live`(오늘 화면만). 보기 방식을 주소로 넘겨 쿠키가 없어도 방식이 바뀌지 않는다 |
 
 **규칙 1: `outerHTML` swap 이면 폴링 요소를 교체 대상 안에 두지 않는다**(대상 밖 요소 + `hx-target`), 또는 응답 조각이 hx 속성을 다시 포함해야 한다. 아니면 첫 교체 후 폴링이 멈춘다. 안전한 기본은 바깥 컨테이너 고정 + `innerHTML`.
 
 **규칙 2: 폴링은 탭이 보일 때만 돈다(PERF-06).** 표준 트리거(N = 주기 초):
 `hx-trigger="every Ns [document.visibilityState==='visible'], visibilitychange[document.visibilityState==='visible'] from:document"`
-숨겨진 탭은 요청하지 않고, 다시 보이면 곧바로 1회 갱신한다. 주기는 board 15s, stops 10s, unist 30s, notices 60s. `/lite` 는 meta refresh 15초라 대상 아님.
+숨겨진 탭은 요청하지 않고, 다시 보이면 곧바로 1회 갱신한다. 주기는 board 15s, stops 10s, unist 30s, timetable 60s, notices 60s. `/lite` 는 meta refresh 15초라 대상 아님.
 
 조각 템플릿은 `<html>`/`<head>` 없이 쓰고, 전체 페이지가 같은 조각을 `{% include %}` 해 첫 렌더와 갱신 결과를 일치시킨다.
 
@@ -72,7 +73,7 @@ audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 | 1115 | `#F57C00` | 주황 |
 | 1413 | `#00838F` | 청록 |
 
-정의 위치: `static/style.css` 의 `.route-NNN { --route }`, `static/css/timetable.css` 의 `.bus-NNN`, `route_diagram.py` 의 `COLORS`(노선도 카드의 `--route`). 새 노선을 추가하거나 색을 바꾸면 세 곳을 함께 고친다.
+정의 위치: `static/style.css` 의 `.route-NNN { --route }`, `static/css/timetable.css` 의 `.bus-NNN`, `route_diagram.py` 의 `COLORS`(노선도 카드의 `--route`). 새 노선을 추가하거나 색을 바꾸면 세 곳을 함께 고친다. `/timetable` 의 작은 글자는 같은 색을 진하게 한 `--route-ink`(`css/timetable.css`, §6.1)를 쓰므로 그 값도 함께 정한다.
 
 ### 3.2 글꼴
 
@@ -149,6 +150,23 @@ PR #6 에서 두 방식을 함께 둔다. 첫 방문에 하나를 무작위로 �
 - 텍스트(`VIA_STOPS`, `info.html` 표·배너)는 날짜 게이트가 없으므로 "10/3부터"처럼 문구에 시행일을 적는다.
 - 테스트: `tests/web/test_route_diagram.py`(지도 규칙·지리·날짜 게이트·철도·상호작용 속성), `tests/web/test_route_map_page.py`(목록·A/B·`/stops` 미리 선택·관리자 표).
 - 수정 후 `/info` 를 브라우저로 열어 두 방식을 모두 눈으로 확인한다.
+
+## 6.1 전체 시간표 (`/timetable`: A 시간순 + B 노선별, A/B 테스트)
+
+첫 방문에 하나를 무작위로 보여 주고(쿠키 `timetable_view`, 90일) "시간순 / 노선별" 링크(`?view=a|b`)로 바꾼다. JS 없이 동작한다.
+
+| 방식 | 모양 |
+|---|---|
+| A 시간순 | 철도 시각표처럼 행 = 시, 칸 안에 모든 노선의 분을 시각순으로 크게, 바로 아래 노선 번호. 위에 노선 범례 |
+| B 노선별 | 행 = 시, 열 = 노선. 머리글에 색 띠·번호·방면·주요 경유지 |
+
+- 두 방식은 같은 스냅샷(`domain/unist_timetable`)을 `partial/timetable.html` 이 다르게 그린 것이다. 다음 출발 5편과 아래 경유 노선 카드는 공통이다.
+- **표에는 UNIST 가 기점인 노선만 넣는다.** 그 밖의 노선(지금은 513)은 시간표에 다른 기점의 출발 시각만 있으므로 "UNIST를 거쳐 가는 버스" 카드로 나눈다. 번호가 아니라 기점 목록에 "UNIST" 가 있는지로 가른다. 통과 예상은 `ktx_leg_profile.json` 의 시간대별 중앙값(`constants.VIA_UNIST_LEGS`)이고, 자료가 없으면 비운다.
+- **오늘 화면(`?day` 없음)만** 지난 시각(회색)·노선별 다음 버스(색 바탕)·지금 시 행을 표시하고 60초마다 갱신한다. `?day=N` 은 표시 없는 시간표다. 오늘 요일 칩은 `/timetable` 로 간다.
+- 폭 720px 이하에서는 지난 시간대를 접는다. 펼침 상태는 갱신 영역 **밖**의 체크박스 `#tt-fold` 가 갖는다(안에 두면 60초마다 다시 접힌다). 남은 시간대가 없으면 접지 않는다.
+- 글자색은 노선 색을 진하게 한 `--route-ink`(`css/timetable.css`)다. 원래 색은 흰 바탕 대비가 낮아(1115 `#F57C00` 2.70) 띠·네모 표식(`.bus-N`)에만 쓴다. `test_ink_colors_are_readable` 이 대비 4.5 이상을 확인한다.
+- 집계는 `services/timetable_ab.py`(이벤트 `tt_view_*`·`tt_switch_to_*`, 노선도와 같은 SQLite 표). 60초 갱신은 노출로 세지 않는다. 관리자 대시보드 "전체 시간표 A/B 테스트".
+- 테스트: `tests/domain/test_unist_timetable_today.py`, `tests/web/test_timetable_ab.py`.
 
 ## 7. 알려진 UI 결함 (2026-09-29)
 

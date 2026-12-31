@@ -1,58 +1,9 @@
-/* W7 timetable.css — 전체 시간표 페이지 스타일
- * 버스 색상은 .bus-{N} 클래스로 적용 (인라인 style="color:" 금지 — AC-2)
- * BUS_COLORS 출처: infopages/unist_timetable.py (legacy 소스)
- *   513: #D32F2F (Red), 713: #388E3C (Green), 743: #1976D2 (Blue)
- *   753: #7B1FA2 (Purple), 1115: #F57C00 (Orange),
- *   1413: #00838F (Teal)
+/* timetable.css — 전체 시간표(/timetable) 화면
+ * 노선 색은 클래스로만 적용한다(인라인 style="color:" 금지 — AC-2).
+ *   .bus-{N}   색 표식(띠·네모) 배경. style.css 의 --route, route_diagram.COLORS 와 같은 값.
+ *   .route-{N} 글자색 --route-ink. 표식 색을 진하게 한 값이다(아래).
  */
 
-.timetable-grid {
-    width: 100%;
-    border-collapse: collapse;
-    font-family: sans-serif;
-    font-size: 0.9rem;
-    table-layout: fixed;
-}
-
-.timetable-grid th,
-.timetable-grid td {
-    text-align: left;
-    padding: 8px;
-    border-bottom: 1px solid #eee;
-    vertical-align: middle;
-}
-
-.timetable-grid th {
-    background-color: #f0f2f6;
-    border-bottom: 2px solid #ddd;
-}
-
-.hour-col {
-    width: 60px;
-    text-align: center;
-}
-
-.hour-cell {
-    text-align: center;
-    font-weight: bold;
-}
-
-.timetable-row:hover {
-    background-color: #f9f9f9;
-}
-
-/* Bus badge — color via CSS class, no inline style */
-.bus-badge {
-    display: inline-block;
-    margin: 2px 4px;
-    padding: 2px 6px;
-    border-radius: 3px;
-    font-weight: bold;
-    font-size: 0.85rem;
-    color: #fff;
-}
-
-/* Bus-specific colors (BUS_COLORS from infopages/unist_timetable.py) */
 .bus-513  { background-color: #D32F2F; }   /* Red */
 .bus-713  { background-color: #388E3C; }   /* Green */
 .bus-743  { background-color: #1976D2; }   /* Blue */
@@ -60,8 +11,216 @@
 .bus-1115 { background-color: #F57C00; }   /* Orange */
 .bus-1413 { background-color: #00838F; }   /* Teal */
 
-/* Bus legend row */
-.bus-legend {
-    margin: 10px 0;
-    padding: 5px;
+/* 흰 바탕에 작은 글자로 쓸 때의 노선 색: 같은 색을 대비 4.5 이상으로 진하게 했다(흰 바탕과 지금 시 행). */
+.route-513  { --route-ink: #C62828; }
+.route-713  { --route-ink: #2B742F; }
+.route-743  { --route-ink: #1565C0; }
+.route-753  { --route-ink: #7B1FA2; }
+.route-1115 { --route-ink: #B84A00; }
+.route-1413 { --route-ink: #00707A; }
+
+.tt-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+/* 보기 방식 전환 */
+.tt-toggle {
+    display: inline-flex;
+    border: 1px solid #1a237e;
+    border-radius: 8px;
+    overflow: hidden;
+    margin: 0.2rem 0 0.4rem;
+}
+.tt-toggle a {
+    padding: 0.4rem 0.9rem;
+    color: #1a237e;
+    background: #fff;
+    text-decoration: none;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+.tt-toggle a[aria-current="true"] { background: #1a237e; color: #fff; }
+.tt-toggle a:focus-visible { outline: 3px solid #ff9800; outline-offset: -3px; }
+
+.tt-live { word-break: keep-all; }
+.tt-live h3 { font-size: 1.05rem; margin: 1.1rem 0 0.5rem; }
+.tt-no { font-weight: 700; color: var(--route-ink, #222); }
+.tt-dest { font-size: 0.85rem; font-weight: 600; color: #333; }
+.tt-via { font-size: 0.78rem; font-weight: 400; color: #595959; }
+.tt-ended { font-size: 0.78rem; font-weight: 600; color: #595959; }
+.tt-note { font-size: 0.85rem; color: #595959; margin: 0.5rem 0; }
+.tt-swatch {
+    display: inline-block;
+    width: 0.8em;
+    height: 0.8em;
+    margin-right: 0.35em;
+    border-radius: 2px;
+}
+
+/* 다음 출발 */
+.tt-upcoming {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.5rem;
+}
+.tt-upcoming li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    row-gap: 0.15rem;
+    padding: 0.5rem 0.65rem;
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    border-top: 4px solid var(--route, #555);
+    border-radius: 6px;
+}
+.tt-time { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.tt-upcoming .tt-no { font-size: 1.05rem; }
+.tt-left { font-size: 0.85rem; color: #555; text-align: right; }
+
+/* 시간표 공통 */
+.timetable-grid {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    background: #fff;
+    font-variant-numeric: tabular-nums;
+}
+.timetable-grid th,
+.timetable-grid td {
+    text-align: left;
+    padding: 0.45rem 0.4rem;
+    border-bottom: 1px solid #e6e6e6;
+    vertical-align: middle;
+    background: transparent;
+    color: #222;
+}
+.timetable-grid thead th {
+    border-bottom: 2px solid #bbb;
+    background: #fff;
+    font-size: 0.85rem;
+    vertical-align: top;
+}
+.timetable-grid .hour-col { width: 3.6rem; text-align: center; }
+.timetable-grid .hour-cell { text-align: center; font-size: 1.25rem; font-weight: 700; }
+.hour-cell small { display: block; font-size: 0.72rem; color: #1a237e; }
+.timetable-grid tbody tr,
+.timetable-grid tbody tr:hover { background: #fff; }
+.timetable-grid tbody tr:nth-child(even) { background: #fafafa; }
+.timetable-grid tbody tr.is-now { background: #f0f2fb; box-shadow: inset 4px 0 0 #1a237e; }
+
+.tt-dep { color: var(--route-ink, #222); font-weight: 700; }
+.tt-dep.is-past { color: #666; font-weight: 400; }
+.tt-dep.is-next { background: var(--route-ink, #222); color: #fff; border-radius: 5px; }
+
+/* A — 시간순: 분을 크게, 바로 아래 노선 번호 */
+.tt-legend {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.2rem;
+    margin: 0 0 0.5rem;
+    padding: 0.5rem 0.75rem;
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+}
+.tt-rail .tt-dep {
+    display: inline-block;
+    width: 3rem;
+    padding: 0.15rem 0;
+    text-align: center;
+    line-height: 1.15;
+}
+.tt-rail .tt-dep b { display: block; font-size: 1.35rem; font-weight: inherit; }
+.tt-rail .tt-dep small { display: block; font-size: 0.78rem; font-weight: 600; }
+
+/* B — 노선별 열 */
+.tt-cols thead th:not(.hour-col) { padding-top: 0; }
+.tt-cols .tt-band { display: block; height: 5px; margin: 0 -0.4rem 0.4rem; }
+.tt-cols thead .tt-no { display: block; font-size: 1.15rem; }
+.tt-cols thead .tt-dest, .tt-cols thead .tt-via, .tt-cols thead .tt-ended { display: block; }
+.tt-cols td { border-left: 1px solid #eee; line-height: 1.7; }
+.tt-cols .tt-dep {
+    display: inline-block;
+    min-width: 1.75rem;
+    margin-right: 0.15rem;
+    text-align: center;
+    font-size: 1.1rem;
+}
+.tt-cols .tt-none { display: inline-block; min-width: 1.75rem; text-align: center; color: #999; }
+
+/* 지난 시간대 접기 — 좁은 화면에서만 */
+.tt-fold, .tt-fold-row { display: none; }
+
+/* UNIST 를 거쳐 가는 노선 */
+.tt-via-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; }
+.tt-via-card {
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    border-left: 5px solid var(--route, #555);
+    border-radius: 6px;
+    padding: 0.6rem 0.8rem;
+}
+.tt-via-card h4 { margin: 0 0 0.4rem; font-size: 1rem; }
+.tt-via-card p { margin: 0.3rem 0; font-size: 0.9rem; }
+.tt-pass-title { font-weight: 600; }
+.tt-passes { list-style: none; margin: 0 0 0.5rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; }
+.tt-passes b { font-size: 1.15rem; color: var(--route-ink, #222); font-variant-numeric: tabular-nums; }
+.tt-passes small { font-size: 0.78rem; color: #595959; }
+.tt-origin { font-weight: 600; }
+.tt-times { line-height: 1.7; font-variant-numeric: tabular-nums; }
+.tt-times span { display: inline-block; min-width: 2.9rem; }
+.tt-times .is-past { color: #666; }
+.tt-times span:not(.is-past) { font-weight: 600; }
+
+@media (max-width: 720px) {
+    .tt-upcoming { display: block; }
+    .tt-upcoming li {
+        grid-template-columns: 4rem 3rem 1fr auto;
+        border: 0;
+        border-left: 5px solid var(--route, #555);
+        border-bottom: 1px solid #e6e6e6;
+        border-radius: 0;
+    }
+    .tt-time { font-size: 1.15rem; }
+    .tt-via-cards { grid-template-columns: 1fr; }
+
+    .timetable-grid .hour-col { width: 2.6rem; }
+    .timetable-grid th, .timetable-grid td { padding: 0.4rem 0.2rem; }
+    .tt-rail .tt-dep { width: 2.6rem; }
+    .tt-rail .tt-dep b { font-size: 1.25rem; }
+    .tt-legend .tt-via { display: none; }
+    .tt-cols .tt-band { margin: 0 -0.2rem 0.3rem; }
+    .tt-cols thead .tt-no { font-size: 1rem; }
+    .tt-cols thead .tt-dest { font-size: 0.72rem; line-height: 1.25; letter-spacing: -0.03em; overflow-wrap: anywhere; }
+    .tt-cols thead .tt-via { display: none; }
+    .tt-cols thead .tt-ended { font-size: 0.7rem; letter-spacing: -0.03em; }
+    :lang(en) .tt-cols thead .tt-dest { font-size: 0.65rem; }
+    .tt-cols .tt-dep, .tt-cols .tt-none { min-width: 1.6rem; margin-right: 0; font-size: 1.02rem; }
+
+    /* 체크박스는 보이지 않지만 키보드로 쓸 수 있게 남긴다. 초점은 줄에 표시한다. */
+    .tt-fold { display: block; position: absolute; opacity: 0; pointer-events: none; }
+    .tt-fold-row { display: table-row; }
+    .timetable-grid .tt-fold-row td { padding: 0; }
+    .tt-fold-row label {
+        display: block;
+        padding: 0.6rem;
+        color: #1a237e;
+        font-size: 0.9rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .tt-fold:not(:checked) ~ .tt-live .is-past-hour,
+    .tt-fold:not(:checked) ~ .tt-live .tt-when-open,
+    .tt-fold:checked ~ .tt-live .tt-when-closed { display: none; }
+    .tt-fold:focus-visible ~ .tt-live .tt-fold-row label { outline: 3px solid #ff9800; outline-offset: -3px; }
 }
