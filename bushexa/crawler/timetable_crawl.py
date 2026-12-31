@@ -34,7 +34,7 @@ from bushexa.data.constants import (
     VIA_STATION_LOOP_BUSES,
     VIA_STATION_ROUTES,
 )
-from bushexa.data.timetable import timetable_dir
+from bushexa.data.timetable import timetable_dir, vacation_timetable_dir
 
 logger = logging.getLogger("bushexa.crawler.timetable_crawl")
 
@@ -159,12 +159,18 @@ def crawl_all_timetables(client, *, vacation: bool = False, out_dir=None,
                          only=None, sleep=_time.sleep) -> dict[str, Path]:
     """전 노선 시간표를 재크롤해 ``{busno}.json`` 들(UNIST 6개 + 수집 전용 노선)을 atomic하게 기록한다. {busno: path} 반환.
 
+    ``vacation=True`` 면 방학 표(dayOfWeek 3~5)를 요일 키 0/1/2 로 ``vacation_timetable_dir()`` 에 쓴다.
+    평상시 폴더는 바꾸지 않는다. 방학 표가 전 요일 0행인 노선은 '방학 표 없음'으로 건너뛴다(실패 아님,
+    기존 방학 파일 보존).
+
     노선 단위 격리(ADR-013 결정 2): 한 노선의 *수집* 실패는 로그 후 다음 노선으로 계속하고,
     그 노선 파일은 쓰지 않는다(부분 시간표로 기존 데이터 덮어쓰기 금지). 전부 끝난 뒤 실패가
     있으면 :class:`TimetableCrawlError` 를 raise해 호출자가 부분 실패를 관찰한다.
     파일 *쓰기* 오류(디스크 등 시스템 문제)는 격리하지 않고 즉시 전파한다.
     """
-    out_dir = Path(out_dir) if out_dir is not None else timetable_dir()
+    if out_dir is None:
+        out_dir = vacation_timetable_dir() if vacation else timetable_dir()
+    out_dir = Path(out_dir)
     offset = 3 if vacation else 0
     directions = _busno_directions()
     written: dict[str, Path] = {}
@@ -186,6 +192,9 @@ def crawl_all_timetables(client, *, vacation: bool = False, out_dir=None,
             failed[busno] = exc
             continue
         if not any(times for day in table.values() for times in day.values()):
+            if vacation:
+                logger.info("방학 표 없음 — 노선 %s(평상시 시간표를 씁니다)", busno)
+                continue
             # 전 요일 0행 — 클라이언트의 오류 검사를 통과한 알 수 없는 오류 형태(또는 빈
             # 페이지)일 가능성이 높다. 운행 중 노선이 전 요일 무시간표일 수는 없으므로
             # 빈 데이터로 기존 파일을 덮어쓰지 않고 실패로 집계한다(2026-06-05 리뷰).
@@ -193,6 +202,11 @@ def crawl_all_timetables(client, *, vacation: bool = False, out_dir=None,
             logger.error("%s", exc)
             failed[busno] = exc
             continue
+        if vacation:
+            absent = sorted({dep for _rid, dep, _d in route_info} - {k for day in table.values() for k in day})
+            if absent and busno not in VIA_STATION_CLASSES:
+                logger.warning("방학 표에 없는 출발지: 노선 %s %s — 방학 기간에 이 방향은 시간표 없음으로 보입니다",
+                               busno, ", ".join(absent))
         path = out_dir / f"{busno}.json"
         fileio.atomic_write_json(path, table)  # ADR-012: 원자적 + 감사 로그
         written[busno] = path

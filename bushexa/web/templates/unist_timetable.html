@@ -9,6 +9,9 @@
 {% block content %}
 <h2>전체 시간표</h2>
 <p class="current-time">현재 시각: {{ snapshot.current_time }} ({{ snapshot.weekday_str }})</p>
+{% if vacation_shown %}
+<p class="vacation-notice">{{ t('timetable.vacation_notice') }}</p>
+{% endif %}
 
 {# 요일 전환 — 일반 GET 링크 (F08 §4.2, TP-005) #}
 <nav class="day-selector">

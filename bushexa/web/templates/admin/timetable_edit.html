@@ -6,6 +6,9 @@
 {% block content %}
 <h2 id="timetable-edit">{{ busno }} 시간표 편집</h2>
 <p><a href="{{ url_for('admin.timetable_index') }}">← 노선 목록</a></p>
+{% if vacation_today %}
+<p id="vacation-edit-note">지금은 방학 기간입니다. 이 화면은 평상시 시간표를 고칩니다. 방학 표가 있는 노선은 공개 화면에 방학 표가 보입니다.</p>
+{% endif %}
 
 {% if errors %}
     <ul class="errors" id="validation-errors">

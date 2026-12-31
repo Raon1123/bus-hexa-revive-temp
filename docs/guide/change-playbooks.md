@@ -1,6 +1,6 @@
 ---
 status: living
-last_verified: 2026-12-31 (feat/route-1413-jinmok)
+last_verified: 2026-12-31 (feat/vacation-timetable)
 audience: 반복되는 변경 작업을 수행하는 사람·AI 세션
 ---
 
@@ -15,7 +15,7 @@ audience: 반복되는 변경 작업을 수행하는 사람·AI 세션
 
 - [ ] 울산시·버스회사 **공지 원문**을 확보한다. 정확한 정차 정류장(이름 + 가능하면 정류장 ID), 방향, **시행일**을 적어 둔다.
 - [ ] 같은 지역을 지나는 다른 노선과 **같은 정류장인지, 같은 도로인지** 확인한다(743 은 "구영"이 아니라 513 과 같은 "범서중학교"였다).
-- [ ] TAGO 노선별 경유정류소(`getRouteAcctoThrghSttnList`)로 **추적·시간표·소요 구간의 정류장 ID 전체**(`ROUTEID`·`EXTRA_TRACKED_ROUTES`·`VIA_STATION_ROUTES`·`PASSAGE_TRIP_ROUTES`·`KTX_LEGS`)를 다시 대조한다. 바꾸는 노선만이 아니라 전체를 본다 — 개편 때 다른 노선의 기점 ID 도 바뀐다. 바뀐 ID 는 새 ID 로 고치고 `RETIRED_STOP_IDS` 에 옛→새를 더한다.
+- [ ] TAGO 노선별 경유정류소(`getRouteAcctoThrghSttnList`)로 **추적·시간표·소요 구간의 정류장 ID 전체**(`ROUTEID`·`EXTRA_TRACKED_ROUTES`·`VIA_STATION_ROUTES`·`PASSAGE_TRIP_ROUTES`·`KTX_LEGS`)를 다시 대조한다. 바꾸는 노선만이 아니라 전체를 본다 — 개편 때 다른 노선의 기점 ID 도 바뀐다. 바뀐 ID 는 새 ID 로 고치고 `RETIRED_STOP_IDS` 에 옛→새를 더한다. 대조는 `uv run bushexa check-stop-ids`(키 필요)로 한다. 결과는 관리자 대시보드 '정류장 ID 점검'에도 보이며, 워커가 주 1회 같은 점검을 한다. 노선이 서지 않게 된 정류장을 지난 기록 때문에 `ROUTEID` 에 남기면 `STOP_CHECK_UNSERVED` 에 더한다.
 
 **1단계: 데이터·화면 (한 커밋에)**
 
@@ -28,7 +28,7 @@ audience: 반복되는 변경 작업을 수행하는 사람·AI 세션
 | 5 | `data/changelog.json` | `{"date":"YYYY-MM-DD","description":"…"}` 를 **맨 뒤**에 추가(오래된 순). 파일 끝 개행 없음 |
 | 6 | `/admin/notices` (운영 중) 또는 `bushexa/data/notices.seed.json` (배포 기본값) | 공지가 필요하면 **기한형 공지**로 넣는다: 표시 기간(`show_until` 필수 권장), 시행일(`effective_from` → 시행 후 문구), 대상 노선·화면. 문구에 날짜를 박지 말고 `{date}` 를 쓴다. 템플릿·i18n 에 공지 문구를 하드코딩하지 않는다 |
 | 7 | (확인) | 공지는 공통 레이아웃이 모든 공개 화면(`/lite` 포함)에 그린다. 게시판·UNIST·정류소 화면은 공지 영역을 60초마다 갱신. `/admin/notices?at=YYYY-MM-DDTHH:MM` 로 시행 전·후 문구를 미리 본다. 운영 중 편집본이 있으면 seed 변경은 자동 반영되지 않으니 관리 화면의 '기본 공지 가져오기'를 쓴다 |
-| 8 | `data/timetable/<노선>.json` | 시간표가 바뀌면 관리자 재크롤 또는 편집(`/admin/timetable`) |
+| 8 | `data/timetable/<노선>.json` | 시간표가 바뀌면 관리자 재크롤 또는 편집(`/admin/timetable`). 방학 표(`data/timetable_vacation/`)는 "방학 표 받기" 재크롤이나 새벽 갱신으로 바뀌며 편집 화면은 평상시 표만 고친다 |
 | 9 | `constants.KTX_LEGS`·`KTX_JINMOK_*_FEEDERS`·`JINMOK_TRUNKS`·`KTX_LEG_PROXIES`·`PASSAGE_TRIP_ROUTES`(기점·정류장 순번 — 순번이 틀리면 편을 잘못 맞춘다), `data/ktx_leg_profile.json` | **513·713·743·753·1413·5001·523·318·314·327·413·543** 정류장·경로가 바뀌면 구간 정의를 고치고, 새 경로 통과기록이 쌓인 뒤 `bushexa build-leg-profile --tsv … [--db …]` 로 `/ktx` 소요 프로필을 다시 만든다(그 전까지는 옛 경로 소요로 계산됨을 안내) |
 
 **2단계: 시행일**
@@ -48,7 +48,7 @@ audience: 반복되는 변경 작업을 수행하는 사람·AI 세션
 
 - [ ] `bushexa/web/routes/<name>.py` 블루프린트 → `web/app.py` 에 `register_blueprint`.
 - [ ] 로직은 `domain/<name>.py` 순수 함수(client·clock 주입). 라우트는 얇게.
-- [ ] 도착정보는 `services/board_support.arrival_client()`, 시간표는 `timetable_provider_for()` 만 쓴다(직접 API·`get_timetable` 호출 금지).
+- [ ] 도착정보는 `services/board_support.arrival_client()`, 시간표는 `timetable_provider_for()` 만 쓴다(직접 API·`get_timetable` 호출 금지). 평일·토·휴일 탭을 직접 고르는 화면은 `regular_timetable_provider(config, 오늘)` 을 쓰고, 방학 표를 보이면 `timetable.vacation_notice` 를 한 줄 단다.
 - [ ] 공지를 받으려면 `services/notices.py` 의 `ENDPOINT_SURFACES`·`SURFACES` 에 endpoint→surface 를 추가한다(HTMX 부분 갱신만 하는 화면이면 `POLL_SURFACES` 에도).
 - [ ] 템플릿은 `_base.html` 상속. 사이드바는 `_base.html` 의 `nav_groups` 에 `(endpoint, 이모지, t('nav.<key>'))` 추가 + i18n 키.
 - [ ] 자동 갱신이 필요하면 조각 템플릿 + `/partial/<name>` 엔드포인트. 전체 페이지는 같은 조각을 include. `outerHTML` 이면 조각이 hx 속성을 포함.
@@ -83,6 +83,12 @@ audience: 반복되는 변경 작업을 수행하는 사람·AI 세션
 - [ ] git 추적 여부 결정: 콘텐츠면 추적, 런타임 상태·시크릿이면 `.gitignore` 에 추가하고 `git check-ignore` 로 확인.
 - [ ] `docs/guide/architecture.md` §4.2 표에 한 줄.
 - [ ] 크로스 워커 테스트(앱 인스턴스 2개)로 공유가 되는지 확인.
+
+### 방학이 시작하거나 끝날 때
+
+- [ ] `/admin/timetable` 의 "방학 기간"에 시작일과 종료일(둘 다 포함)을 넣는다. 그 뒤에는 코드 변경이나 재배포가 필요 없다.
+- [ ] 방학 표가 최신인지 본다. 새벽 갱신이 매일 받으며, 바로 받으려면 "방학 표 받기"를 고르고 재크롤한다. 로그의 "방학 표에 없는 출발지" 경고를 본다(그 방향은 방학 기간에 시간표 없음으로 보인다).
+- [ ] 같은 화면의 "오늘 적용" 줄과 `/busno`·`/timetable` 의 "방학 시간표" 표시를 확인한다. 특정 날짜는 `/admin/special/preview?date=YYYYMMDD` 로 본다.
 
 ## 6. 배포 · 코드 갱신
 

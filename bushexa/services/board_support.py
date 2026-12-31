@@ -2,8 +2,9 @@
 
 세 가지 책임을 한곳에서 해결한다:
 
-1. **timetable_provider_for** — 특별편 지정일이면 edition provider(폴백: KeyError·
-   FileNotFoundError 모두 평일 코드 0), 아니면 기본 get_timetable. 기존 board/busno/
+1. **timetable_provider_for** — 날짜별 시간표 선택: 특별편 지정일 > 방학 기간의 방학 표 > 평상시 표.
+   특별편 지정일이면 edition provider(폴백: KeyError·FileNotFoundError 모두 평일 코드 0), 아니면
+   ``regular_timetable_provider`` (방학이면 방학 표, 그 외에는 기본 get_timetable). 기존 board/busno/
    unist_timetable 3벌의 복제 래퍼를 제거하고 여기서 단 한 번 정의한다(리뷰 E6).
    D8 수정: 기존 래퍼는 KeyError만 잡았으나 edition_exists가 디렉터리 존재만 검사하므로
    부분 편성 edition에서 FileNotFoundError가 도메인 catch로 흘러 빈 행이 됐다.
@@ -28,12 +29,13 @@ from typing import Callable
 
 from bushexa.api_clients.cached_arrival import CachedArrivalClient
 from bushexa.data.constants import ARRIVAL_CACHE_MAX_AGE_SECONDS
-from bushexa.data.timetable import get_timetable, timetable_dir
+from bushexa.data.timetable import get_timetable, timetable_dir, vacation_timetable_dir
 from bushexa.db.connection import create_connection
 from bushexa.db.repo_arrival import BusArrivalRepo
 from bushexa.db.schema import create_schema
 from bushexa.services.crawl_settings import CrawlSettingsStore, default_crawl_settings_path
 from bushexa.services.special_timetable import SpecialTimetableService, default_special_path
+from bushexa.services.vacation_periods import VacationPeriodStore, default_vacation_path
 
 log = logging.getLogger("bushexa.services.board_support")
 
@@ -110,15 +112,49 @@ def arrival_client(config) -> CachedArrivalClient:
     return CachedArrivalClient(BusArrivalRepo(conn), max_age_seconds=max_age)
 
 
+class _VacationProvider:
+    """방학 기간의 provider. 방학 표 파일이 없는 노선은 평상시 표를 읽는다.
+
+    파일은 있는데 그 요일·출발지가 없으면 KeyError 다(모름). 평상시 시각으로 채우면 한 노선에 두 표가 섞인다 —
+    2026-12-31 의 1413 방학 표에는 UNIST 출발만 있고 꽃바위 출발이 없었다.
+
+    ``vacation_hits`` 는 실제로 방학 표에서 읽은 노선 번호다(화면의 '방학 시간표' 표시용, 요청마다 새로 만든다).
+    """
+
+    def __init__(self):
+        self.dir = vacation_timetable_dir()
+        self.vacation_hits: set[str] = set()
+
+    def __call__(self, busno, weekday, departure):
+        try:
+            times = get_timetable(busno, weekday, departure, dir=self.dir)
+        except FileNotFoundError:
+            return get_timetable(busno, weekday, departure)
+        except KeyError:
+            raise KeyError(f"방학 시간표에 {busno} {departure} 출발이 없습니다") from None
+        self.vacation_hits.add(str(busno))
+        return times
+
+
+def regular_timetable_provider(config, day: date) -> Callable:
+    """특별편을 뺀 ``day`` 의 provider — 방학 기간이면 방학 표, 아니면 get_timetable.
+
+    평일·토·휴일 탭을 직접 고른 화면은 오늘 날짜를 넘겨 방학 여부만 적용한다.
+    """
+    if VacationPeriodStore(default_vacation_path(config.data_dir)).is_vacation(day):
+        return _VacationProvider()
+    return get_timetable
+
+
 def timetable_provider_for(
     config,
     today: date,
     holiday_set: set[str],
 ) -> Callable:
-    """오늘 날짜에 맞는 시간표 provider를 반환한다.
+    """``today``(운행일)에 맞는 시간표 provider를 반환한다.
 
-    특별편 지정일이면 edition provider를 반환하고, 그렇지 않으면 기본 get_timetable을
-    반환한다. 라우트별로 복제되던 3벌의 래퍼(board.py:57-64, busno.py:55-59,
+    특별편 지정일이면 edition provider를 반환하고, 그렇지 않으면
+    ``regular_timetable_provider`` (방학 표 또는 get_timetable)를 반환한다. 라우트별로 복제되던 3벌의 래퍼(board.py:57-64, busno.py:55-59,
     unist_timetable.py:56-60)를 단일화한다(리뷰 E6).
 
     D8 수정: 기존 래퍼는 KeyError만 잡았으나 edition_exists는 디렉터리 존재만 검사하므로
@@ -142,6 +178,7 @@ def timetable_provider_for(
     )
     date_str = today.strftime("%Y%m%d")
     edition_id = svc.get_edition_for_date(date_str)
+    base = regular_timetable_provider(config, today)
 
     if edition_id and svc.edition_exists(edition_id):
         edition_dir = svc.edition_dir(edition_id)
@@ -156,7 +193,7 @@ def timetable_provider_for(
             - KeyError: edition 디렉터리 내에 JSON은 있으나 weekday 키가 없음.
               → 동일 edition_dir에서 weekday=0(평일) 폴백 (기존 라우트 3벌의 동작 유지).
             - FileNotFoundError: edition 디렉터리에 해당 노선 JSON 자체가 없음 (부분 편성).
-              → 기본 시간표 디렉터리(timetable_dir())의 weekday=0 데이터로 폴백.
+              → 특별편이 아닌 시간표(방학 기간이면 방학 표)의 weekday=0 데이터로 폴백.
               기존 래퍼(KeyError만 catch)에서 이 경로는 도메인까지 전파돼 빈 행이 됐다.
             """
             try:
@@ -165,13 +202,13 @@ def timetable_provider_for(
                 # edition 내 weekday 키 없음 → 같은 edition의 평일(0) 폴백 (기존 동작)
                 return get_timetable(busno, 0, departure, dir=_dir)
             except FileNotFoundError:
-                # D8: 노선 JSON이 edition에 없음 → 기본 시간표(publish된 평일-0) 폴백
-                # dir 인자 미전달: timetable_dir() 기본값 사용 — 발행된 시간표 디렉터리
-                return get_timetable(busno, 0, departure)
+                # D8: 노선 JSON이 edition에 없음 → 특별편이 아닌 시간표(평일-0) 폴백
+                return base(busno, 0, departure)
 
+        _edition_provider.vacation_hits = getattr(base, "vacation_hits", set())
         log.debug(
             "특별편 provider 적용: date=%s edition=%s", date_str, edition_id
         )
         return _edition_provider
 
-    return get_timetable
+    return base

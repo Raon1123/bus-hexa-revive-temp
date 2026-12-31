@@ -55,6 +55,9 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     "nav.seoul":            {"ko": "서울 가는 길",       "en": "To Seoul"},
     "nav.ktx":              {"ko": "KTX 연계표",         "en": "KTX Connections"},
 
+    # ── 시간표 화면 ──
+    "timetable.vacation_notice": {"ko": "방학 시간표", "en": "Vacation timetable"},
+
     # ── 요일별 KTX 연계표 (/ktx) ──
     "ktx.title":            {"ko": "KTX 연계표", "en": "KTX ↔ Bus Connections"},
     "ktx.intro.out":         {"ko": "울산역에서 떠나는 KTX마다 출발 {transfer}분 전까지 울산역에 닿는 가장 늦은 버스입니다.", "en": "For each KTX from Ulsan Station: the latest bus reaching the station {transfer} min before departure."},
