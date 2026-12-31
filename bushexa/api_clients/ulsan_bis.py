@@ -139,12 +139,16 @@ def parse_timetable_page(xml_text: str | bytes) -> tuple[list[TimetableRow], int
 
 class UlsanBisClient:
     def __init__(self, api_key: str, *, arrival_url: str = _ARRIVAL_URL,
-                 timetable_url: str = _TIMETABLE_URL, timeout: float | None = None):
+                 timetable_url: str = _TIMETABLE_URL, timeout: float | None = None,
+                 reuse_connection: bool = False):
         self.api_key = api_key
         self.arrival_url = arrival_url
         self.timetable_url = timetable_url
         # 기본: env BUSHEXA_API_TIMEOUT_SECONDS(=15초) — _http.resolve_api_timeout 참조.
         self.timeout = resolve_api_timeout(timeout)
+        # 울산 서버는 짧은 시간에 새 연결을 20~30개 맺으면 ConnectTimeout 을 낸다(2026-12-31 실측).
+        # True 면 도착정보 조회가 연결을 재사용한다.
+        self._session = requests.Session() if reuse_connection else None
 
     def fetch_arrivals_strict(self, stop_id: str, *, page: int = 1, rows: int = 50) -> list[Arrival]:
         """도착정보 조회. 빈 리스트는 '도착 버스 없음'일 때만 나온다 — 실패는 예외다.
@@ -152,7 +156,8 @@ class UlsanBisClient:
         네트워크 오류는 ``requests`` 예외, 오류 응답·도착정보 형식이 아닌 본문은 :class:`UlsanBisError`.
         """
         params = {"pageNo": page, "numOfRows": rows, "stopid": stop_id}
-        resp = get_with_service_key(self.arrival_url, self.api_key, params, timeout=self.timeout)
+        resp = get_with_service_key(self.arrival_url, self.api_key, params, timeout=self.timeout,
+                                    session=self._session)
         check_response(resp.content, http_status=resp.status_code)
         soup = _soup(resp.content)
         if soup.find("tableinfo") is None and soup.find("row") is None:

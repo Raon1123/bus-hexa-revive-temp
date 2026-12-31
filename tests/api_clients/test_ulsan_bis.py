@@ -216,3 +216,24 @@ def test_strict_fetch_accepts_empty_stop():
     responses.add(responses.GET, client.arrival_url, body=(FIXTURES / "arrival_no_bus.xml").read_bytes(),
                   content_type="text/xml")
     assert client.fetch_arrivals_strict("196040236") == []
+
+
+@pytest.mark.parametrize("reuse, sessions", [(True, 1), (False, 3)])
+def test_reuse_connection_keeps_one_session(monkeypatch, reuse, sessions):
+    """울산 서버는 새 연결이 몰리면 막는다 — reuse_connection 이면 세 번 조회해도 세션(연결 묶음)은 하나,
+    기본값은 지금까지처럼 호출마다 새 세션이다."""
+    used = []
+
+    class _Response:
+        status_code = 200
+        content = (FIXTURES / "arrival_no_bus.xml").read_bytes()
+
+    def _request(self, *args, **kwargs):
+        used.append(self)                      # 객체를 붙들어 id 재사용을 막는다
+        return _Response()
+
+    monkeypatch.setattr(requests.Session, "request", _request)
+    client = UlsanBisClient("key", reuse_connection=reuse)
+    for _ in range(3):
+        assert client.fetch_arrivals_strict("196040236") == []
+    assert len({id(s) for s in used}) == sessions

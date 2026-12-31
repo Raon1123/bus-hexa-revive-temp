@@ -356,8 +356,10 @@ PASSAGE_AUX_STOPS = (
 # 하루 최대 12곳 × 20시간 × 120회 = 28,800회.
 PASSAGE_EXTRA_STOPS = tuple(s for s in PASSAGE_STOPS + PASSAGE_AUX_STOPS if s not in SERACH_STOPS)
 PASSAGE_POLL_SECONDS = 30
-# 추가 정류장은 이만큼 나눠 동시에 부른다 — 차례로 부르면 호출당 1초대일 때 기존 정류장 갱신 주기가 7초 넘게 늘어난다.
-PASSAGE_FETCH_WORKERS = 3
+# 추가 정류장은 연결 하나로 차례로 부른다(실측 12곳 0.5초). 네트워크 오류가 나거나 한 회차가 상한을 넘으면
+# 멈추고 다음 회차에 이어 부른다 — 기존 정류장 갱신은 길어도 상한 + 시간 초과(8초)만 늦어진다.
+PASSAGE_FETCH_BUDGET_SECONDS = 4
+PASSAGE_FETCH_TIMEOUT_SECONDS = 4
 PASSAGE_NIGHT_HOURS = (1, 5)
 PASSAGE_MAX_STOPS_LEFT = 1        # 마지막으로 본 남은 정류장 수가 이 이하였던 차만 통과로 본다
 PASSAGE_MISSES = 2                # 성공한 응답에서 이만큼 연속으로 안 보이면 사라진 것

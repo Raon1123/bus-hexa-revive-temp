@@ -1,14 +1,17 @@
-"""도착정보 poller 의 통과 기록(명세 04 §3.0): 실패 응답 처리·6곳 추가 조회 주기·기록 실패 격리. 네트워크 없음."""
+"""도착정보 poller 의 통과 기록(명세 04 §3.0): 실패 응답 처리·12곳 추가 조회 주기·기록 실패 격리. 네트워크 없음."""
 from __future__ import annotations
 
 import datetime
 import logging
 import sqlite3
 import threading
+from types import SimpleNamespace
+
+import requests
 
 from bushexa.api_clients.errors import UlsanBisError
 from bushexa.api_clients.ulsan_bis import Arrival
-from bushexa.crawler.arrival_poller import PassageRecorder, run_arrival_poller
+from bushexa.crawler.arrival_poller import PassageRecorder, _fetch_extra, run_arrival_poller
 from bushexa.data.constants import PASSAGE_AUX_STOPS, PASSAGE_EXTRA_STOPS, PASSAGE_STOPS, SERACH_STOPS
 from bushexa.db.repo_passage import StopPassageRepo
 from bushexa.db.schema import create_schema
@@ -100,7 +103,7 @@ def test_failed_fetch_keeps_cache_and_is_not_a_disappearance(tmp_path):
 
 
 def test_extra_stops_are_polled_every_30_seconds_and_not_cached(tmp_path):
-    """SERACH_STOPS 밖 6곳은 30초가 지난 사이클에만 끼워 부르고(10초 주기면 3번에 1번) 캐시에는 넣지 않는다.
+    """SERACH_STOPS 밖 12곳은 30초가 지난 사이클에만 끼워 부르고(10초 주기면 3번에 1번) 캐시에는 넣지 않는다.
     기존 정류장은 사이클마다 그대로 부른다."""
     client, repo, clock = _ScriptClient([]), _Repo(), _Clock()
     run(client, repo, PassageRecorder(StopPassageRepo(passage_db(tmp_path))), clock, 7)
@@ -112,7 +115,7 @@ def test_extra_stops_are_polled_every_30_seconds_and_not_cached(tmp_path):
 
 
 def test_extra_stops_rest_between_1_and_5():
-    """01시부터 05시 전까지는 추가 6곳을 부르지 않는다(경계: 00:59 부름, 01:00·04:59 쉼, 05:00 부름)."""
+    """01시부터 05시 전까지는 추가 12곳을 부르지 않는다(경계: 00:59 부름, 01:00·04:59 쉼, 05:00 부름)."""
     recorder = PassageRecorder(repo=None)
     day = datetime.datetime(2026, 6, 1, tzinfo=KST)
     due = [bool(recorder.due_stops(day.replace(hour=h, minute=m)))
@@ -177,3 +180,58 @@ def test_existing_database_gets_the_new_table(tmp_path):
     create_schema(conn)
     assert rows(conn) == []
     assert conn.execute("SELECT COUNT(*) FROM bus_timelog").fetchone() == (1,)
+
+
+def test_only_extra_stops_reuse_the_connection(tmp_path, monkeypatch):
+    """운영 경로(클라이언트 주입 없음)에서 추가 12곳만 연결을 재사용하는 클라이언트로 부른다.
+    기존 정류장의 호출 방식·호출량은 바꾸지 않는다."""
+    calls: dict[bool, list[str]] = {True: [], False: []}
+
+    class _Client:
+        def __init__(self, api_key, *, reuse_connection=False, timeout=None):
+            self.reuse = reuse_connection
+
+        def fetch_arrivals_strict(self, stop_id):
+            calls[self.reuse].append(stop_id)
+            return []
+
+    monkeypatch.setattr("bushexa.api_clients.ulsan_bis.UlsanBisClient", _Client)
+    config = SimpleNamespace(api_key="key", database_url=f"sqlite:///{tmp_path / 'a.db'}")
+    clock = _Clock()
+    run_arrival_poller(config, clock=clock, sleep=clock.sleep, stop_event=threading.Event(),
+                       max_cycles=1, poll_seconds=10)
+    assert sorted(calls[True]) == sorted(PASSAGE_EXTRA_STOPS)
+    assert calls[False] == list(SERACH_STOPS)
+
+
+def test_extra_round_stops_on_network_error_and_resumes(tmp_path):
+    """추가 정류장에서 네트워크 오류가 나면 그 회차를 바로 멈춰 기존 정류장 갱신을 붙잡지 않고,
+    다음 회차(30초 뒤)는 못 부른 곳부터 부른다. 기존 정류장 조회는 영향이 없다."""
+    broken = PASSAGE_EXTRA_STOPS[2]
+
+    class _Client(_ScriptClient):
+        def fetch_arrivals_strict(self, stop_id):
+            super().fetch_arrivals_strict(stop_id)
+            if stop_id == broken and self.calls.count(broken) == 1:
+                raise requests.exceptions.ConnectTimeout("timed out")
+            return []
+
+    client, clock = _Client([]), _Clock()
+    run(client, _Repo(), PassageRecorder(StopPassageRepo(passage_db(tmp_path))), clock, 4)
+    extra = [s for s in client.calls if s in PASSAGE_EXTRA_STOPS]
+    assert extra[:3] == list(PASSAGE_EXTRA_STOPS[:3])
+    assert extra[3:] == list(PASSAGE_EXTRA_STOPS[3:] + PASSAGE_EXTRA_STOPS[:3])
+    assert all(client.calls.count(s) == 4 for s in SERACH_STOPS)
+
+
+def test_extra_round_has_a_time_limit():
+    """응답이 느리면(한 곳 3초) 상한 4초를 넘긴 시점에 회차를 끝낸다 — 두 곳만 부른다."""
+    now = [0.0]
+
+    class _Slow:
+        def fetch_arrivals_strict(self, stop_id):
+            now[0] += 3
+            return []
+
+    got = list(_fetch_extra(_Slow(), list(PASSAGE_EXTRA_STOPS), monotonic=lambda: now[0]))
+    assert [s for s, _a, _e in got] == list(PASSAGE_EXTRA_STOPS[:2])

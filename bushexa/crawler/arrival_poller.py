@@ -13,7 +13,7 @@ graceful 종료·sleep 주입 패턴은 govtrack daemon과 동일(테스트 결�
 정류장 통과 기록(``PassageRecorder``, docs/busan-routes/04 §3.0): ``PASSAGE_STOPS``·``PASSAGE_AUX_STOPS``
 의 성공 응답을 판정기에 넣어 ``stop_passage`` 에 적는다. SERACH_STOPS 밖의 12곳은 캐시에 넣지 않고
 ``PASSAGE_POLL_SECONDS`` 가 지난 사이클에만 끼워 부르며 야간에는 부르지 않는다. 이 정류장들은 기존 정류장을
-처리한 뒤 ``PASSAGE_FETCH_WORKERS`` 개씩 동시에 불러 사이클이 길어지는 것을 줄인다.
+처리한 뒤 연결 하나로 차례로 부르고, 네트워크 오류나 시간 상한에서 멈춰 다음 회차에 잇는다(``_fetch_extra``).
 
 병렬화(E4, scatter-fetch/sequential-process): 워커 스레드는 ``fetch_arrivals`` 호출만 수행하고
 결과/예외만 반환한다 — upsert·ok/last_error 집계는 메인 스레드에서 ``stops`` 순서로 순차 처리해
@@ -31,11 +31,14 @@ import time as _time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 
+import requests
+
 from bushexa.crawler.stop_passage import StopPassageDetector
 from bushexa.data.constants import (
     PASSAGE_AUX_STOPS,
     PASSAGE_EXTRA_STOPS,
-    PASSAGE_FETCH_WORKERS,
+    PASSAGE_FETCH_BUDGET_SECONDS,
+    PASSAGE_FETCH_TIMEOUT_SECONDS,
     PASSAGE_NIGHT_HOURS,
     PASSAGE_POLL_SECONDS,
     PASSAGE_STOPS,
@@ -88,6 +91,25 @@ def _scatter_fetch(client, stops, workers):
                 yield stop_id, None, exc
 
 
+def _fetch_extra(client, stops, *, monotonic=_time.monotonic):
+    """추가 정류장을 차례로 불러 ``_scatter_fetch`` 와 같은 꼴로 yield한다.
+
+    기존 정류장 갱신을 붙잡지 않도록 첫 네트워크 오류나 시간 상한에서 멈춘다(나머지는 yield하지 않는다).
+    """
+    fetch = getattr(client, "fetch_arrivals_strict", None) or client.fetch_arrivals
+    started = monotonic()
+    for stop_id in stops:
+        if monotonic() - started >= PASSAGE_FETCH_BUDGET_SECONDS:
+            return
+        try:
+            yield stop_id, fetch(stop_id), None
+        except requests.exceptions.RequestException as exc:
+            yield stop_id, None, exc
+            return
+        except Exception as exc:
+            yield stop_id, None, exc
+
+
 class PassageRecorder:
     """판정기와 저장소를 잇는다. 상태는 poller 실행 하나에 속하고, 기록 실패는 로그만 남긴다."""
 
@@ -96,6 +118,7 @@ class PassageRecorder:
         self.detector = detector or StopPassageDetector()
         self._watched = frozenset(PASSAGE_STOPS + PASSAGE_AUX_STOPS)
         self._extra_at = None   # 새 정류장을 마지막으로 부른 사이클 시각
+        self._extra_stops = list(PASSAGE_EXTRA_STOPS)   # 다음 회차에 부를 순서
 
     def due_stops(self, now) -> list[str]:
         """이번 사이클에 SERACH_STOPS 뒤에 끼워 부를 정류장. 주기 전이거나 야간이면 빈 목록."""
@@ -105,7 +128,12 @@ class PassageRecorder:
         if self._extra_at is not None and (now - self._extra_at).total_seconds() < PASSAGE_POLL_SECONDS:
             return []
         self._extra_at = now
-        return list(PASSAGE_EXTRA_STOPS)
+        return list(self._extra_stops)
+
+    def attempted(self, stop_id: str) -> None:
+        """부른 정류장을 순서 끝으로 보낸다 — 회차가 중간에 멈추면 다음 회차는 못 부른 곳부터다."""
+        self._extra_stops.remove(stop_id)
+        self._extra_stops.append(stop_id)
 
     def observe(self, stop_id: str, arrivals, at) -> None:
         """성공한 응답 하나를 반영한다. 어떤 예외도 밖으로 내지 않는다(ADR-013)."""
@@ -154,6 +182,7 @@ def run_arrival_poller(config, *, repo=None, client=None, clock=None, sleep=None
         if data_dir is not None:
             settings_store = CrawlSettingsStore(default_crawl_settings_path(data_dir))
 
+    extra_client = client
     if repo is None or client is None:
         from bushexa.api_clients.ulsan_bis import UlsanBisClient
         from bushexa.db.connection import create_connection
@@ -168,6 +197,9 @@ def run_arrival_poller(config, *, repo=None, client=None, clock=None, sleep=None
                 passage = PassageRecorder(StopPassageRepo(conn))
         if client is None:
             client = UlsanBisClient(config.api_key)
+            # 추가 정류장은 연결을 재사용해, 기존 정류장 조회가 맺는 새 연결 수에 거의 보태지 않는다.
+            extra_client = UlsanBisClient(config.api_key, reuse_connection=True,
+                                          timeout=PASSAGE_FETCH_TIMEOUT_SECONDS)
 
     cycles = 0
     while not stop_event.is_set():
@@ -177,12 +209,15 @@ def run_arrival_poller(config, *, repo=None, client=None, clock=None, sleep=None
         last_error: str | None = None
         # E4: fetch는 분산, upsert·집계는 메인 스레드에서 stops 순서로 순차(결정성 유지).
         extra = [s for s in passage.due_stops(cycle_started) if s not in stops] if passage else []
-        cycle_stops = stops + extra
+        tried = len(stops)
         fetched = itertools.chain(
             _scatter_fetch(client, stops, fetch_workers),
-            _scatter_fetch(client, extra, max(fetch_workers, PASSAGE_FETCH_WORKERS)),
+            _fetch_extra(extra_client, extra),
         )
         for stop_id, arrivals, fetch_exc in fetched:
+            if stop_id in extra:
+                tried += 1
+                passage.attempted(stop_id)
             try:
                 if fetch_exc is not None:
                     raise fetch_exc
@@ -196,14 +231,14 @@ def run_arrival_poller(config, *, repo=None, client=None, clock=None, sleep=None
                 logger.error("arrival poll 실패 stop=%s (계속): %s", stop_id, exc)
             if passage is not None and fetch_exc is None:
                 passage.observe(stop_id, arrivals, clock.now())
-        logger.info("arrival cycle: %d/%d 정류장 조회 성공", ok, len(cycle_stops))
+        logger.info("arrival cycle: %d/%d 정류장 조회 성공", ok, tried)
         # 상태 기록 (주입된 writer가 있을 때만 — 기존 테스트 무영향)
         if status_writer is not None:
             try:
                 status_writer.write(
                     cycle_started_at=cycle_started,
                     stops_ok=ok,
-                    stops_total=len(cycle_stops),
+                    stops_total=tried,
                     last_error_msg=last_error,
                 )
             except Exception as exc:
