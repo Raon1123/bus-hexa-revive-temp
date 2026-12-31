@@ -30,9 +30,9 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
 - 울산 `cityCode = 26` (`data/constants.py` 의 `ULSAN_CITYCODE`). 매뉴얼 예시는 25(대전)이니 복사하지 말 것.
 - **TAGO ID = `'USB'` + 울산 BIS 9자리 ID** (`ULSAN_PREFIX`). 예: 울산 노선 `195000177` ↔ TAGO `USB195000177`. 정류장도 같은 규칙.
 - 추적 대상:
-  - `ROUTEID` — 5개 노선(513/713/743/753/1115) × 2방향 = 10개.
-  - `EXTRA_TRACKED_ROUTES` — UNIST 를 지나지 않지만 운행 기록을 모으는 노선(1224·5001 × 2방향). govtrack 은 `TRACKED_ROUTES`(= 둘의 합, 14개)를 추적한다. 게시판·시간표·`/stops` 는 `ROUTEID` 만 본다. 5001(울산역 리무진, TAGO routeid `USB196000455` 울산역→꽃바위 / `USB196000456` 꽃바위→울산역)은 UNIST 에 서지 않고 양방향 모두 진목회관에 선다 — `/ktx` ② 안.
-  - `VIA_STATION_ROUTES` — 울산역을 지나면서 진목회관·사연에 서는 523·318·314·413·543 의 시간표 전용 레지스트리(조사: [03-ulsan-station-via-routes](../busan-routes/03-ulsan-station-via-routes.md), 이슈 #20). `TRACKED_ROUTES` 에 넣지 않아 govtrack 호출은 늘지 않는다. 순환 413·543 은 BIS 방향 3 한 줄(`VIA_STATION_LOOP_BUSES`). 새 노선만 받으려면 `bushexa crawl-timetable --only 523 318 …`. TAGO `getSttnThrghRouteList` 는 울산에서 `nodeId` 필터가 듣지 않아(시 전체 527개 노선 반환) 노선별 `getRouteAcctoThrghSttnList` 로 정류장을 대조한다.
+  - `ROUTEID` — 6개 노선(513/713/743/753/1115/1413) × 2방향 = 12개.
+  - `EXTRA_TRACKED_ROUTES` — UNIST 를 지나지 않지만 운행 기록을 모으는 노선(1224·5001 × 2방향). govtrack 은 `TRACKED_ROUTES`(= `ROUTEID` + 이것 + `VIA_STATION_ROUTES`, 24개)를 추적한다. 게시판·시간표·`/stops` 는 `ROUTEID` 만 본다. 5001(울산역 리무진, TAGO routeid `USB196000455` 울산역→꽃바위 / `USB196000456` 꽃바위→울산역)은 UNIST 에 서지 않고 양방향 모두 진목회관에 선다 — `/ktx` ② 안.
+  - `VIA_STATION_ROUTES` — 울산역을 지나면서 진목회관·사연에 서는 523·318·314·413·543(8개 route_id, 조사: [04-route-1413-and-jinmok-transfer](../busan-routes/04-route-1413-and-jinmok-transfer.md), 이슈 #20·#43). 시간표와 통과 기록을 모두 수집한다. 표출은 UNIST 정류장(`UNIST_STOP_IDS`)에 서는 방향만 한다 — `/running` 선택 목록은 `public_running_routes()`(523 명촌 방면·314 율리 방면·5001 양방향 제외), CLI `debug-running` 은 `TRACKED_ROUTES` 전체. 순환 413·543 은 BIS 방향 3 한 줄(`VIA_STATION_LOOP_BUSES`). 새 노선만 받으려면 `bushexa crawl-timetable --only 523 318 …`. TAGO `getSttnThrghRouteList` 는 울산에서 `nodeId` 필터가 듣지 않아(시 전체 527개 노선 반환) 노선별 `getRouteAcctoThrghSttnList` 로 정류장을 대조한다.
   - `EXTRA_TIMETABLE_BUSES` — ROUTEID 밖이지만 울산 BIS 시간표를 받는 노선(5001·1224). 5001: 방향 1(작은 routeid)=울산역 기점, 2=꽃바위 기점. 1224: 방향 1(195000247)=농소 기점(노포 방면, 첫차 04:40), 2(195000248)=노포 기점(첫차 06:14) — TAGO 노선 목록의 기·종점과 대조 확인(2026-09-30). 시간표 시각은 **기점 출발**이라 좋은삼정병원앞 통과 시각이 아니다(실시간은 arrival 캐시). 울산역발은 자정 `00:00` 막차가 있다(운행일 24:00 으로 정렬).
   - `SERACH_STOPS` — 도착정보 폴링 정류장 17개(철자 `SERACH` 는 원본 유지, 고치지 말 것).
   - `UNIST_VIA_STOP_ID = "196040234"`.
@@ -97,7 +97,7 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
 
 | 호출자 | 사이클당 | 주기 | 가동 | 일일 추정 |
 |---|---|---|---|---|
-| govtrack → TAGO | 16(`TRACKED_ROUTES` 노선×방향, 1413·1224·5001 포함), 기본 순차 | 사이클 **후** 15s 휴식 | 20h(01~05시 야간 휴식) | 상한 76,800, 관측 기준 약 48~64k(14회 때 42~56k 에서 비례 환산) |
+| govtrack → TAGO | 24(`TRACKED_ROUTES` 노선×방향: UNIST 12, 1224·5001 4, 울산역 경유 8), 기본 순차 | 사이클 **후** 15s 휴식 | 20h(01~05시 야간 휴식) | 상한 115,200, 관측 기준 약 72~96k(14회 때 42~56k 에서 비례 환산). TAGO 일일 한도는 문서에 없으므로 **배포 전에 data.go.kr 에서 확인** |
 | arrival → 울산 도착정보 | 18(정류장, 좋은삼정병원앞 포함), 기본 순차 | 사이클 후 7s 휴식 | **24h(야간 휴식 없음)** | 호출당 1.2~1.5s 관측 → 약 50k. `FETCH_WORKERS=4` 면 110k+ |
 | govtrack 폴백 → 울산 | 노선의 추적 정류장 수만큼(8s 캐시로 중복 제거) | TAGO 장애 시 | — | 가변 |
 | cache-refresh → 특일정보 | 2(이번 달·다음 달) | 부팅 + 하루 1회 | — | ≈ 4 |

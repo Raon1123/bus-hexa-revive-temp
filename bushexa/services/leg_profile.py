@@ -6,7 +6,7 @@ CLI ``bushexa build-leg-profile`` 로 운영자가 다시 만든다(git 추적 �
 
 측정 방법: 같은 노선·같은 차량의 통과기록을 시각순으로 놓고, 출발 정류장 기록 뒤에 처음 나오는
 도착 정류장 기록과 짝짓는다. 그 사이에 출발 정류장이 다시 나오면(다음 운행) 새 기록으로 옮기고,
-``KTX_LEG_MAX_MIN`` 보다 긴 짝은 버린다. 시간대는 출발 정류장 기록 시각의 시(hour)이고,
+``KTX_LEG_MAX_MIN``(구간별 ``KTX_LEG_MAX_MIN_BY_LEG``) 보다 긴 짝은 버린다. 시간대는 출발 정류장 기록 시각의 시(hour)이고,
 표본이 적은 토·일요일을 위해 앞뒤 1시간을 합쳐(3시간 창) 분위수를 낸다. 창 표본이
 ``KTX_LEG_MIN_SAMPLES`` 미만인 시간대는 싣지 않는다 — 읽는 쪽이 요일구분 전체값으로 대체한다.
 """
@@ -22,6 +22,7 @@ from typing import Iterable, NamedTuple
 
 from bushexa.data.constants import (
     KTX_LEG_MAX_MIN,
+    KTX_LEG_MAX_MIN_BY_LEG,
     KTX_LEG_MIN_SAMPLES,
     KTX_LEGS,
     RETIRED_STOP_IDS,
@@ -149,7 +150,8 @@ def build_leg_profile(passages: list[Passage], holiday_set: set[str], *,
     out_legs = {}
     span: list[datetime.datetime] = []
     for name, (route_id, from_stop, to_stop) in legs.items():
-        samples = leg_samples(passages, route_id, from_stop, to_stop)
+        samples = leg_samples(passages, route_id, from_stop, to_stop,
+                              KTX_LEG_MAX_MIN_BY_LEG.get(name, KTX_LEG_MAX_MIN))
         span += [samples[0][0], samples[-1][0]] if samples else []
         out_legs[name] = {"route_id": route_id, "from": from_stop, "to": to_stop,
                           "by_day": summarize_samples(samples, holiday_set)}

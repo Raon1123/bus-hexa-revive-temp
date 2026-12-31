@@ -80,23 +80,65 @@ EXTRA_TRACKED_ROUTES = {
 # ROUTEID 밖이지만 시간표(data/timetable/<번호>.json)를 수집하는 노선. 방향·기점은 EXTRA_TRACKED_ROUTES.
 EXTRA_TIMETABLE_BUSES = ("5001", "1224")
 
-# 울산역을 지나면서 진목회관·사연에 서는 다른 버스(TAGO 경유정류소 전수 조회, 2026-12-03, 이슈 #20).
-# 시간표(data/timetable/<번호>.json)만 수집·표시한다. 통과 기록은 추적하지 않는다(TRACKED_ROUTES 에 넣지 않음).
-# route_id: (번호, 방향 라벨, 시간표 키=기점). BIS 방향 번호는 route_id 정렬 순서(작은 쪽 = 방향 1)로 매기는 가정이며
-# 523·318·314 는 실시간 도착정보와 대조해 확인하지 않았다. 순환 노선(413·543)은 방향 3 한 줄이다.
+# 울산역을 지나면서 진목회관·사연에 서는 다른 버스(TAGO 경유정류소 2026-12-31, 이슈 #20·#43).
+# 시간표(data/timetable/<번호>.json)와 통과 기록을 모두 수집한다. 형식은 ROUTEID 와 같다:
+# route_id: (번호, 방향 라벨, 시간표 키=기점, 추적 정류장). BIS 방향 번호는 route_id 정렬 순서(작은 쪽 = 방향 1)이고
+# TAGO 첫차·막차와 대조해 확인했다. 순환 노선(413·543)은 방향 3 한 줄이다.
+# 표출은 UNIST 정류장에 서는 방향만 한다(serves_unist).
 VIA_STATION_ROUTES = {
-    '196000434': ("523", "삼남 방면", "명촌"),
-    '196000435': ("523", "명촌 방면", "삼남"),
-    '196900710': ("318", "명촌 방면", "언양"),     # 기점: 언양임시시외터미널앞(2026-12-31 확인)
-    '196900711': ("318", "언양 방면", "명촌"),
-    '196000715': ("314", "신평 방면", "율리"),
-    '196000716': ("314", "율리 방면", "통도사"),
-    '196000379': ("413", "순환", "율리"),
-    '196000439': ("543", "순환", "덕하"),
+    '196000434': ("523", "삼남 방면", "명촌",
+                  ["999000149", "196040236", "196040230", "196015429", "199000128"]),
+    '196000435': ("523", "명촌 방면", "삼남",            # 사연 경유 — UNIST 에 서지 않는다
+                  ["199000127", "196015414", "196040205", "999000148"]),
+    '196900710': ("318", "명촌 방면", "언양",            # 기점: 언양임시시외터미널앞
+                  ["196030401", "196015414", "196040229", "196040205", "999000148"]),
+    '196900711': ("318", "언양 방면", "명촌",
+                  ["999000149", "196040236", "196040230", "196015429", "196030402"]),
+    '196000715': ("314", "신평 방면", "율리",
+                  ["196030504", "196040236", "196040230", "196015429", "196066201"]),
+    '196000716': ("314", "율리 방면", "통도사",          # 사연 경유 — UNIST 에 서지 않는다
+                  ["388000264", "196015414", "196040205", "196030503"]),
+    '196000379': ("413", "순환", "율리",
+                  ["196030504", "196040236", "196040230", "196015429", "196015414", "196040205", "196030503"]),
+    '196000439': ("543", "순환", "덕하",
+                  ["196040142", "196040236", "196040230", "196015429", "196015414", "196040205", "196040141"]),
 }
 VIA_STATION_LOOP_BUSES = ("413", "543")   # BIS 시간표가 방향 3 하나뿐인 순환 노선
 VIA_STATION_BUSES = tuple(sorted({v[0] for v in VIA_STATION_ROUTES.values()}))
-TRACKED_ROUTES = {**ROUTEID, **EXTRA_TRACKED_ROUTES}
+TRACKED_ROUTES = {**ROUTEID, **EXTRA_TRACKED_ROUTES, **VIA_STATION_ROUTES}
+
+# UNIST·울산역 정류장 — 수집한 노선 가운데 무엇을 화면에 낼지 가른다.
+UNIST_STOP_IDS = frozenset({
+    "196040233",   # UNIST (기점)
+    "999000145",   # UNIST (종점)
+    "196040234",   # 울산과학기술원 (경유)
+    "196040231",   # 정문 (시내)
+    "196040232",   # 정문 (학교)
+    "196040229",   # 울산과학기술원입구 (시내 방면)
+    "196040230",   # 울산과학기술원입구 (UNIST 방면)
+})
+ULSAN_STATION_STOP_IDS = frozenset({
+    "196015414",   # 울산역 (시내 방면)
+    "196015429",   # 울산역 (언양 방면)
+    "196015416",   # 울산역 (리무진 기점)
+    "196015415",   # 울산역 (리무진 종점)
+})
+
+
+def serves_unist(stop_ids) -> bool:
+    """정류장 목록에 UNIST 정류장이 하나라도 있는지."""
+    return not UNIST_STOP_IDS.isdisjoint(stop_ids)
+
+
+def public_running_routes() -> dict:
+    """/running 선택 목록에 보일 노선. 형식은 TRACKED_ROUTES 와 같다.
+
+    울산역 버스(울산역 정류장에 서는 노선)는 UNIST 에도 서는 방향만 낸다. 나머지(1224 등)는 그대로 낸다.
+    숨긴 방향도 통과 기록은 모으며 CLI debug-running 에서는 볼 수 있다.
+    """
+    return {rid: meta for rid, meta in TRACKED_ROUTES.items()
+            if serves_unist(meta[3]) or ULSAN_STATION_STOP_IDS.isdisjoint(meta[3])}
+
 
 VIA_STOPS = {
     "513": {
@@ -238,6 +280,15 @@ STOP_IDS = {
     '193031206': '수암시장앞',
     '194027117': '동구청',
     '194027118': '동구청',
+    # 울산역 경유 버스 (VIA_STATION_ROUTES)
+    '196040229': '울산과학기술원입구',
+    '196040230': '울산과학기술원입구',
+    '196030401': '언양임시시외터미널앞 (기점)',
+    '196030402': '언양임시시외터미널앞 (종점)',
+    '196030504': '율리 (기점)',
+    '196030503': '율리 (종점)',
+    '196066201': '신평버스터미널',
+    '388000264': '통도사',
 }
 
 # TAGO 정류장 ID 가 바뀐 곳(2026-12-31 확인): {옛 ID: 새 ID}. 옛 ID 로 남은 지난 통과기록은
@@ -453,6 +504,44 @@ KTX_LEGS.update({
     "samnam_unist":         ("196000422", "199000127", "196040234"),
     "unist_jinmok_513":     ("196000422", "196040234", "196040205"),
 })
+# 진목회관 환승 상대(5001 외 울산역 버스)와 1413 환승 버스의 구간. t<번호>_* 는 VIA_STATION_ROUTES 기록으로 잰다.
+# 순환 413·543 은 한 route_id 안에서 진목회관 → 울산역(언양 방면) → … → 울산역(시내 방면) → 진목회관 순으로 돈다.
+KTX_LEGS.update({
+    "t523_origin_jinmok":  ("196000434", "999000149", "196040236"),   # 523 명촌 → 진목회관(UNIST)
+    "t523_jinmok_station": ("196000434", "196040236", "196015429"),   # 523 진목회관(UNIST) → 울산역
+    "t523_origin_station": ("196000435", "199000127", "196015414"),   # 523 삼남 → 울산역(시내 방면)
+    "t523_station_jinmok": ("196000435", "196015414", "196040205"),   # 523 울산역 → 진목회관(시내)
+    "t318_origin_jinmok":  ("196900711", "999000149", "196040236"),   # 318 명촌 → 진목회관(UNIST)
+    "t318_jinmok_station": ("196900711", "196040236", "196015429"),
+    "t318_origin_station": ("196900710", "196030401", "196015414"),   # 318 언양 → 울산역(시내 방면)
+    "t318_station_jinmok": ("196900710", "196015414", "196040205"),
+    "t314_origin_jinmok":  ("196000715", "196030504", "196040236"),   # 314 율리 → 진목회관(UNIST)
+    "t314_jinmok_station": ("196000715", "196040236", "196015429"),
+    "t314_origin_station": ("196000716", "388000264", "196015414"),   # 314 통도사 → 울산역(시내 방면)
+    "t314_station_jinmok": ("196000716", "196015414", "196040205"),
+    "t413_origin_jinmok":  ("196000379", "196030504", "196040236"),   # 413 율리 → 진목회관(UNIST)
+    "t413_jinmok_station": ("196000379", "196040236", "196015429"),
+    "t413_origin_station": ("196000379", "196030504", "196015414"),   # 413 율리 → (한 바퀴) 울산역(시내 방면)
+    "t413_station_jinmok": ("196000379", "196015414", "196040205"),
+    "t543_origin_jinmok":  ("196000439", "196040142", "196040236"),   # 543 덕하 → 진목회관(UNIST)
+    "t543_jinmok_station": ("196000439", "196040236", "196015429"),
+    "t543_origin_station": ("196000439", "196040142", "196015414"),   # 543 덕하 → (한 바퀴) 울산역(시내 방면)
+    "t543_station_jinmok": ("196000439", "196015414", "196040205"),
+    "unist_jinmok_1413":    ("196000780", "196040233", "196040205"),
+    "kkotbawi_jinmok_1413": ("196000781", "199000122", "196040236"),
+    "jinmok_unist_1413":    ("196000781", "196040236", "999000145"),
+})
+# 진목회관 환승 상대 버스. 항목: (번호,
+#   가는 편 (시간표 키, 기점→진목회관(UNIST) 구간, 진목회관→울산역 구간),
+#   오는 편 (시간표 키, 기점→울산역(시내) 구간 | None(울산역 기점), 울산역→진목회관(시내) 구간))
+JINMOK_TRUNKS = (
+    ("5001", ("꽃바위", "l5001_origin_jinmok", "l5001_jinmok_station"), ("울산역", None, "l5001_station_jinmok")),
+    ("523", ("명촌", "t523_origin_jinmok", "t523_jinmok_station"), ("삼남", "t523_origin_station", "t523_station_jinmok")),
+    ("318", ("명촌", "t318_origin_jinmok", "t318_jinmok_station"), ("언양", "t318_origin_station", "t318_station_jinmok")),
+    ("314", ("율리", "t314_origin_jinmok", "t314_jinmok_station"), ("통도사", "t314_origin_station", "t314_station_jinmok")),
+    ("413", ("율리", "t413_origin_jinmok", "t413_jinmok_station"), ("율리", "t413_origin_station", "t413_station_jinmok")),
+    ("543", ("덕하", "t543_origin_jinmok", "t543_jinmok_station"), ("덕하", "t543_origin_station", "t543_station_jinmok")),
+)
 # 관리자 화면 표시 이름
 KTX_LEG_LABELS = {
     "deokha_unist": "513 덕하 → UNIST", "unist_station": "513 UNIST → 울산역",
@@ -469,12 +558,33 @@ KTX_LEG_LABELS = {
     "unist_jinmok_713": "713 UNIST → 진목회관", "unist_jinmok_743": "743 UNIST → 진목회관",
     "unist_jinmok_753": "753 UNIST → 진목회관", "samnam_unist": "513 삼남 → UNIST",
     "unist_jinmok_513": "513 UNIST → 진목회관",
+    "t523_origin_jinmok": "523 명촌 → 진목회관", "t523_jinmok_station": "523 진목회관 → 울산역",
+    "t523_origin_station": "523 삼남 → 울산역", "t523_station_jinmok": "523 울산역 → 진목회관",
+    "t318_origin_jinmok": "318 명촌 → 진목회관", "t318_jinmok_station": "318 진목회관 → 울산역",
+    "t318_origin_station": "318 언양 → 울산역", "t318_station_jinmok": "318 울산역 → 진목회관",
+    "t314_origin_jinmok": "314 율리 → 진목회관", "t314_jinmok_station": "314 진목회관 → 울산역",
+    "t314_origin_station": "314 통도사 → 울산역", "t314_station_jinmok": "314 울산역 → 진목회관",
+    "t413_origin_jinmok": "413 율리 → 진목회관", "t413_jinmok_station": "413 진목회관 → 울산역",
+    "t413_origin_station": "413 율리 → 울산역", "t413_station_jinmok": "413 울산역 → 진목회관",
+    "t543_origin_jinmok": "543 덕하 → 진목회관", "t543_jinmok_station": "543 진목회관 → 울산역",
+    "t543_origin_station": "543 덕하 → 울산역", "t543_station_jinmok": "543 울산역 → 진목회관",
+    "unist_jinmok_1413": "1413 UNIST → 진목회관", "kkotbawi_jinmok_1413": "1413 꽃바위 → 진목회관",
+    "jinmok_unist_1413": "1413 진목회관 → UNIST",
 }
-# 5001 구간 → 기록이 모자랄 때 이어 붙일 근사 구간(순서대로 더한다).
+# 구간 → 기록이 모자랄 때 이어 붙일 근사 구간(순서대로 더한다). 진목회관 ↔ 울산역은 환승 상대가 모두 같은 길이라
+# 513 구간으로, 1413 의 UNIST ↔ 진목회관은 753 구간으로 근사한다. 기점 → 진목회관·울산역(523·318·314·413·543)과
+# 1413 꽃바위 → 진목회관은 근사하지 않는다(정류장이 겹치는 비율이 낮고 기점이 다르다).
 KTX_LEG_PROXIES = {
     "l5001_station_jinmok": ("p513_station_jinmok",),
     "l5001_origin_jinmok": ("p1115_kkotbawi_gulhwa", "p513_gulhwa_jinmok"),
     "l5001_jinmok_station": ("p513_jinmok_station",),
+    "t523_jinmok_station": ("p513_jinmok_station",), "t523_station_jinmok": ("p513_station_jinmok",),
+    "t318_jinmok_station": ("p513_jinmok_station",), "t318_station_jinmok": ("p513_station_jinmok",),
+    "t314_jinmok_station": ("p513_jinmok_station",), "t314_station_jinmok": ("p513_station_jinmok",),
+    "t413_jinmok_station": ("p513_jinmok_station",), "t413_station_jinmok": ("p513_station_jinmok",),
+    "t543_jinmok_station": ("p513_jinmok_station",), "t543_station_jinmok": ("p513_station_jinmok",),
+    "unist_jinmok_1413": ("unist_jinmok_753",),
+    "jinmok_unist_1413": ("jinmok_unist_753",),
 }
 # /ktx 하단 '구간 소요 분포' 표에 보일 구간(가장 빠른·중앙값·가장 늦은). 이슈 #21.
 KTX_LEG_SPREAD_LEGS = ("deokha_unist", "unist_station", "samnam_station", "station_unist",
@@ -493,6 +603,7 @@ KTX_JINMOK_IN_FEEDERS = (
     ("713", "명촌", "myeongchon_jinmok_713", "jinmok_unist_713"),
     ("743", "명촌", "myeongchon_jinmok_743", "jinmok_unist_743"),
     ("753", "명촌", "myeongchon_jinmok_753", "jinmok_unist_753"),
+    ("1413", "꽃바위", "kkotbawi_jinmok_1413", "jinmok_unist_1413"),
 )
 # 가는 편: UNIST 에서 진목회관(시내 방면)으로 가는 버스 — (번호, 시간표 키, 기점→UNIST|None(UNIST 기점), UNIST→진목회관)
 KTX_JINMOK_OUT_FEEDERS = (
@@ -500,6 +611,9 @@ KTX_JINMOK_OUT_FEEDERS = (
     ("743", "UNIST", None, "unist_jinmok_743"),
     ("753", "UNIST", None, "unist_jinmok_753"),
     ("513", "삼남", "samnam_unist", "unist_jinmok_513"),
+    ("1413", "UNIST", None, "unist_jinmok_1413"),
 )
 KTX_LEG_MAX_MIN = 150                     # 이보다 긴 짝은 다른 운행으로 보고 버린다
+# 구간별 상한(분). 순환 413·543 의 기점 → 울산역(시내 방면)은 거의 한 바퀴라 150분을 넘을 수 있다.
+KTX_LEG_MAX_MIN_BY_LEG = {"t413_origin_station": 240, "t543_origin_station": 240}
 KTX_LEG_MIN_SAMPLES = 4                   # 시간대 값을 쓰는 최소 표본(미달이면 요일구분 전체값)

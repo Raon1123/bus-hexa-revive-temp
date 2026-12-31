@@ -134,7 +134,7 @@ def build_via_buses(config, today: datetime.date, holiday_set: set[str], day: in
     """
     provider = timetable_provider_for(config, today, holiday_set)
     by_bus: dict[str, list[dict]] = {}
-    for _rid, (busno, label, key) in VIA_STATION_ROUTES.items():
+    for _rid, (busno, label, key, _stops) in VIA_STATION_ROUTES.items():
         try:
             times = list(provider(busno, day, key))
         except (FileNotFoundError, KeyError):
