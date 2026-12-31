@@ -164,7 +164,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 ## 6. 보안 설계
 
 - 관리자 인증: Argon2id(argon2-cffi). legacy PBKDF2/평문은 검증만 호환하고 로그인 시 재해시. `MANAGER_PASSWORD` env override 존재.
-- 요청 제한(2026-12, [docker/nginx.conf](../../docker/nginx.conf)): 주소당 초당 20회 + 묶음 100, 동시 요청 50. 넘친 요청은 429 로 거절하고 `logs/ratelimit.log`(10MB × 4, IP 포함)에 적는다. `BUSHEXA_RATE_LIMIT=log` 면 적기만 한다. 요청을 끝내지 않는 연결은 항상 10초 뒤 끊는다. 접속자 주소는 nginx 가 덮어쓴 `X-Forwarded-For` 를 앱이 읽는다(`BUSHEXA_TRUST_PROXY`).
+- 요청 제한(2026-12, [docker/nginx.conf](../../docker/nginx.conf)): 주소당 초당 20회 + 묶음 100, 동시 요청 50. 넘친 요청은 429 로 거절하고 `logs/ratelimit.log`(10MB × 4, IP 포함)에 적는다. `BUSHEXA_RATE_LIMIT=log` 면 적기만 한다. 요청을 끝내지 않는 연결은 항상 10초 뒤 끊는다. 접속자 주소는 nginx 가 Cloudflare 의 `CF-Connecting-IP` 에서 읽어(사설·Cloudflare 대역에서 온 연결만) `X-Forwarded-For` 에 덮어쓰고, 앱이 그 값을 읽는다(`BUSHEXA_TRUST_PROXY`).
 - 로그인 lockout: IP당 5회 실패 → 10s, `admin_lockout.json` 에 워커 간 공유.
 - CSRF: `/admin/*` 비-GET 전체. 폼 `csrf_token` 또는 `X-CSRFToken` 헤더, `hmac.compare_digest`(bytes 비교). 실패 400. 위치 [web/app.py](../../bushexa/web/app.py).
 - `next` 파라미터는 `_safe_next` 다층 검증([PM-007](../refactor/postmortems/PM-007-admin-login-open-redirect.md)).

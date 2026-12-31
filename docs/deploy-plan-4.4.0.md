@@ -22,7 +22,8 @@ pc exec app python -m bushexa check-stop-ids      # 종료 코드 0
 - [ ] `/admin/notices` 에서 "기본 공지 가져오기"(1413 안내). `/admin/changelog` 에 1413 항목 추가(서버의 변경 이력은 덮이지 않는다).
 - [ ] `/busno?bus=1413` 시간표, `/info` 노선도의 1413, `/ktx` 의 버스 번호와 "통과 기록을 모으는 중" 안내.
 - [ ] `pc exec app supervisorctl -c /app/docker/supervisord.conf status` 에 `nginx` 를 포함해 5개가 모두 RUNNING.
-- [ ] `logs/access-*.log` 의 새 줄에 접속자 주소가 전처럼 서로 다르게 남는지 본다. **요청 제한이 바로 켜지므로 적용 직후에 본다.** 모두 같은 주소면 전체 사용자가 한도 하나를 나눠 쓰게 되므로, `.env` 에 `BUSHEXA_RATE_LIMIT=log` 를 넣고 `pc down && pc up -d` 한다.
+- [ ] 배포 뒤 생긴 접근 로그에 접속자 주소가 여러 개인지 본다: `tail -n 300 "$(ls -t logs/access-*.log | head -1)" | awk '{print $2}' | sort | uniq -c | sort -rn | head -5`. 4.4.2 까지는 Cloudflare 때문에 주소가 하나뿐이라 모든 사용자가 한도 하나를 나눠 썼다. 4.4.3 부터 실제 접속자 주소로 센다. 4.4.3 에서도 하나뿐이면 `.env` 에 `BUSHEXA_RATE_LIMIT=log` 를 넣고 `pc down && pc up -d` 한다.
+- [ ] 8017 포트가 밖에서 직접 열리지 않는지 확인한다(ADR-015 결과).
 - [ ] 관리자 대시보드의 수집 상태와 정류장 ID 점검 표.
 - [ ] 한 시간 뒤 통과 기록이 쌓이는지 확인:
   `pc exec app python -c "import sqlite3; print(sqlite3.connect('/app/data/bushexa.db').execute('select count(*), max(passed_at) from stop_passage').fetchone())"`

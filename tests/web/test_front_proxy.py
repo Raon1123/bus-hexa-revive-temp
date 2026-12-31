@@ -1,6 +1,7 @@
 """앞단 nginx(ADR-015): 접속자 주소 전달과 컨테이너 설정의 짝이 맞는지."""
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
 import subprocess
@@ -45,6 +46,21 @@ def test_app_is_reachable_only_through_nginx():
     assert "listen 8000 " in nginx
     assert "proxy_set_header X-Forwarded-For $remote_addr;" in nginx
     assert "$proxy_add_x_forwarded_for" not in nginx
+
+
+def test_limit_counts_visitor_address_behind_cloudflare():
+    """Cloudflare 뒤에서 모두가 한도 하나를 나눠 쓰지 않도록 CF-Connecting-IP 를 접속자 주소로 쓰고, 아무 주소나 믿지는 않는다."""
+    nginx = (DOCKER / "nginx.conf").read_text(encoding="utf-8")
+    assert "real_ip_header CF-Connecting-IP;" in nginx
+    trusted = [ipaddress.ip_network(n) for n in re.findall(r"set_real_ip_from (\S+);", nginx)]
+
+    def is_trusted(address: str) -> bool:
+        return any(ipaddress.ip_address(address) in net for net in trusted)
+
+    assert all(map(is_trusted, ["127.0.0.1", "10.89.0.1", "172.17.0.1", "104.16.0.1", "2606:4700::1"]))
+    assert not any(map(is_trusted, ["203.0.113.7", "8.8.8.8", "2001:db8::1"]))
+    for zone in ("limit_req_zone", "limit_conn_zone"):
+        assert re.search(rf"{zone}\s+\$binary_remote_addr ", nginx)
 
 
 @pytest.mark.parametrize("value, dry_run", [(None, "off"), ("", "off"), ("on", "off"), ("log", "on"), ("yes", "on")])
