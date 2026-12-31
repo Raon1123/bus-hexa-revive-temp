@@ -2,9 +2,21 @@
 from __future__ import annotations
 
 import datetime
+import json
+from types import SimpleNamespace
 
-from bushexa.data.constants import BUSAN_NOPO_LEGS, KTX_LEGS
+from bushexa import cli
+from bushexa.crawler.stop_passage import StopPassage
+from bushexa.data.constants import (
+    BUSAN_NOPO_LEGS,
+    JINMOK_TRUNKS,
+    KTX_LEGS,
+    KTX_PASSAGE_ORIGIN_LEGS,
+    PASSAGE_TRIP_ROUTES,
+)
+from bushexa.data.timetable import get_timetable
 from bushexa.db.connection import create_connection
+from bushexa.db.repo_passage import StopPassageRepo
 from bushexa.db.schema import create_schema
 from bushexa.services.leg_profile import Passage, build_leg_profile, collect_passages
 
@@ -103,3 +115,55 @@ def test_missing_timetable_leaves_origin_leg_empty(tmp_path):
                 Passage(at("07:55"), UE, "196900819", "A", True, at("07:41"), 13)]
     legs = build_leg_profile(passages, set(), generated_at="x", sources=[], timetable_for=broken)["legs"]
     assert legs["t327_origin_jinmok"]["by_day"] == {} and p50(legs, "t327_jinmok_station") == 15
+
+
+def make_real_db(tmp_path):
+    """저장소의 327 명촌발 평일 첫 편 한 대를 실제 저장소 클래스로 적는다(진목회관 +40분, 울산역 +54분)."""
+    url = f"sqlite:///{tmp_path / 'real.db'}"
+    conn = create_connection(url)
+    create_schema(conn)
+    hour, minute = map(int, get_timetable("327", 0, "명촌")[0].split(":"))
+    departed = DAY.replace(hour=hour, minute=minute)
+    after = lambda m: departed + datetime.timedelta(minutes=m)
+    ords = PASSAGE_TRIP_ROUTES["196900819"][3]
+    StopPassageRepo(conn).insert_batch([
+        StopPassage(after(40), J, "196900819", "327", "A", after(1), ords[J] - 2),
+        StopPassage(after(54), UE, "196900819", "327", "A", after(41), ords[UE] - ords[J] - 1),
+    ])
+    conn.close()
+    return url
+
+
+def check_real_profile(path):
+    legs = json.loads(path.read_text(encoding="utf-8"))["legs"]
+    assert p50(legs, "t327_origin_jinmok") == 40 and p50(legs, "t327_jinmok_station") == 14
+
+
+def test_cli_matches_trips_with_real_timetable(tmp_path, monkeypatch):
+    """CLI build-leg-profile 이 실제 시간표 provider 로 편을 맞춰 기점 구간을 만든다."""
+    monkeypatch.delenv("BUSHEXA_TIMETABLE_DIR", raising=False)
+    monkeypatch.setattr(cli, "_load_config", lambda: SimpleNamespace(data_dir=tmp_path))
+    out = tmp_path / "profile.json"
+    args = SimpleNamespace(db=make_real_db(tmp_path), tsv=None, out=str(out))
+    assert cli.cmd_build_leg_profile(args) == 0
+    check_real_profile(out)
+
+
+def test_admin_rebuild_matches_trips_with_real_timetable(tmp_path, monkeypatch):
+    """관리자 재계산 작업도 같은 배선으로 통과 기록에서 후보 프로필을 만든다."""
+    from bushexa.services.leg_profile import candidate_profile_path
+    from bushexa.web.routes.admin_rail import _profile_fn
+
+    monkeypatch.delenv("BUSHEXA_TIMETABLE_DIR", raising=False)
+    config = SimpleNamespace(data_dir=tmp_path, database_url=make_real_db(tmp_path))
+    _profile_fn(config)(vacation=False, on_progress=lambda event: None)
+    check_real_profile(candidate_profile_path(tmp_path))
+
+
+def test_every_passage_timetable_key_has_weekday_departures(monkeypatch):
+    """편 맞추기·환승 구간이 가리키는 (번호, 시간표 키)는 저장소 시간표에 있어야 한다(오타면 조용히 빈다)."""
+    monkeypatch.delenv("BUSHEXA_TIMETABLE_DIR", raising=False)
+    keys = {(busno, key) for busno, key, _origin, _ords in PASSAGE_TRIP_ROUTES.values()}
+    keys |= {(busno, entry[0]) for busno, outs, ins in JINMOK_TRUNKS for entry in outs + ins}
+    keys |= {(busno, key) for busno, names in KTX_PASSAGE_ORIGIN_LEGS.values() for key in names}
+    assert [k for k in sorted(keys) if not get_timetable(k[0], 0, k[1])] == []
