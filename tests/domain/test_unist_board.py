@@ -56,6 +56,7 @@ TIMETABLE_DATA = {
     ("743", 0, "명촌"): ["08:42", "09:02"],
     ("753", 0, "명촌"): ["08:44", "09:04"],
     ("1115", 0, "꽃바위"): ["08:46", "09:06"],
+    ("1413", 0, "UNIST"): ["08:49", "09:09"],
 }
 
 
@@ -63,15 +64,10 @@ TIMETABLE_DATA = {
 # AC tests (spec P-11)
 # ---------------------------------------------------------------------------
 
-def test_six_cards():
-    """P-11: UnistBoardSnapshot에 6개 카드가 있고 각 카드에 최대 2건.
+def test_seven_cards():
+    """P-11: 513 양방향(via 2) + UNIST 출발 5개(713/743/753/1115/1413) = 7개 카드, 카드당 최대 2건.
 
-    NOTE: P3 manual says "via 1 + from 5", but ROUTEID only has 4 UNIST-departure buses
-    (713/743/753/1115) and 513 양방향(2 routes). Implemented as via 2 + from 4 = 6 per F07 §2.3.
-    The "via 1 + from 5" label is infeasible given the actual ROUTEID structure.
-
-    Fixture: no live buses, all timetable data provided.
-    Expected: len(snapshot.cards) == 6 (via 2 + from 4), each card entries <= 2.
+    노선이 늘었을 때 고정 개수로 잘려 새 노선(1413) 카드가 조용히 빠지는 결함을 막는다.
     """
     clock = make_clock(8, 30)
     client = make_client([])
@@ -80,9 +76,8 @@ def test_six_cards():
     snapshot = get_unist_board_data(clock, client=client, timetable_provider=timetable)
 
     assert isinstance(snapshot, UnistBoardSnapshot)
-    assert len(snapshot.cards) == 6, (
-        f"Expected 6 cards (via 1 + from 5), got {len(snapshot.cards)}"
-    )
+    assert len(snapshot.cards) == 7, f"Expected 7 cards, got {len(snapshot.cards)}"
+    assert [c.busno for c in snapshot.cards].count("1413") == 1
     for card in snapshot.cards:
         assert len(card.entries) <= 2, (
             f"Card {card.busno}/{card.direction} has {len(card.entries)} entries, max is 2"
@@ -90,7 +85,7 @@ def test_six_cards():
 
 
 def test_single_fetch():
-    """P-11: mock client의 호출 횟수가 카드가 6개여도 정확히 1회 — F07 중복 호출 결함 회귀.
+    """P-11: mock client의 호출 횟수가 카드가 여러 개여도 정확히 1회 — F07 중복 호출 결함 회귀.
 
     Bug: old implementation called crawl_busstop inside each card loop.
     Fix: fetch once, pass to all card builders.
@@ -125,7 +120,7 @@ def test_from_card_index_safe():
     # Should NOT raise IndexError
     snapshot = get_unist_board_data(clock, client=client, timetable_provider=timetable)
 
-    assert len(snapshot.cards) == 6
+    assert len(snapshot.cards) == 7
     # Find the 713 from-card (direction="명촌 (시내) 방면", dep="UNIST")
     # There is exactly one 713 card (명촌 departure 713 is excluded, only UNIST dep is included)
     cards_713 = [c for c in snapshot.cards if c.busno == "713"]

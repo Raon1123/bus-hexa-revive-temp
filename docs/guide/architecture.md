@@ -1,6 +1,6 @@
 ---
 status: living
-last_verified: 2026-09-29 (HEAD 8dc582e)
+last_verified: 2026-12-31 (feat/vacation-timetable)
 audience: 이 저장소에서 작업하는 사람·AI 세션
 ---
 
@@ -14,10 +14,10 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 
 ```text
  울산 BIS API ─┐                        ┌─> bus_arrival_cache (SQLite) ──┐
- 국토부 TAGO ──┤  worker-arrival (7s) ──┘                                 │
+ 국토부 TAGO ──┤  worker-arrival (7s) ──┴─> stop_passage (SQLite) ───────┤
                │  worker-govtrack (15s) ─> bus_timelog (SQLite) + logs.tsv├─> web (gunicorn) ─> 브라우저
  특일정보 API ─┤  worker-cache-refresh ──> holiday_cache.json,            │     (HTMX 폴링 / /lite)
- 울산 시간표 ──┤   (하루 1회 02~03시)      data/timetable/*.json ─────────┤
+ 울산 시간표 ──┤   (하루 1회 02~03시)      data/timetable{,_vacation}/ ───┤
  TAGO 열차·지하철┘                          rail_timetable.json ───────────┘
                                           관리자 편집 JSON (data/*.json) ─┘
 ```
@@ -32,8 +32,8 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 |---|---|---|---|
 | `web` | `python -m bushexa serve` (gunicorn sync, `BUSHEXA_WEB_WORKERS` 기본 2) | 요청 | 관리자 편집 파일, audit, lockout, recrawl 잡 |
 | `worker-govtrack` | `crawl-loop` | 15s, 01~05시 야간 60s | `bus_timelog`, `data/logs.tsv`, `govtrack_state.json`, `govtrack_status.json` |
-| `worker-arrival` | `arrival-loop` | 7s | `bus_arrival_cache`, `arrival_status.json` |
-| `worker-cache-refresh` | `cache-refresh-loop` | 600s 점검, 02~03시 KST 1회 갱신 (철도는 부팅 시에도 그날 미성공이면) | `holiday_cache.json`, `data/timetable/*.json`, `rail_timetable.json` |
+| `worker-arrival` | `arrival-loop` | 7s | `bus_arrival_cache`, `stop_passage`, `arrival_status.json` |
+| `worker-cache-refresh` | `cache-refresh-loop` | 600s 점검, 02~03시 KST 1회 갱신 (철도는 부팅 시에도 그날 미성공이면) | `holiday_cache.json`, `data/timetable/*.json`, `data/timetable_vacation/*.json`, `rail_timetable.json`, `stop_id_check.json`(주 1회) |
 
 - 설정: [docker/supervisord.conf](../../docker/supervisord.conf), [docker/compose.yaml](../../docker/compose.yaml) (canonical podman 판은 루트 `compose.podman.yaml`).
 - 포트 **8017(호스트) → 8000(컨테이너)**, healthcheck 는 `/lite`.
@@ -53,10 +53,10 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `time_utils.py` | `KST`, `Clock`/`KSTClock`, `get_weekday`(0 평일·1 토·2 일/공휴일) |
 | `logging_setup.py` | KST 포매터 + 역할별 로테이팅 로그 |
 | `api_clients/` | 외부 API 어댑터 — `_http`, `ulsan_bis`, `tago`, `holiday`, `composite_location`, `cached_arrival`, `errors` |
-| `db/` | `connection`(SQLite WAL·busy_timeout 5000), `schema`, `repo`(`BusLogRepo` — day 필터는 `idx >= 'YYYYMMDD_' AND idx < 'YYYYMMDD`'` 범위식이라 `(route_id, idx)` 인덱스를 탄다. LIKE 는 대소문자 비구분이라 못 탐), `repo_arrival` |
-| `crawler/` | `daemon`, `recorder`, `state`, `arrival_poller`, `cache_refresh`, `timetable_crawl`, `parsers` |
+| `db/` | `connection`(SQLite WAL·busy_timeout 5000), `schema`, `repo_passage`(정류장 통과 기록), `repo`(`BusLogRepo` — day 필터는 `idx >= 'YYYYMMDD_' AND idx < 'YYYYMMDD`'` 범위식이라 `(route_id, idx)` 인덱스를 탄다. LIKE 는 대소문자 비구분이라 못 탐), `repo_arrival` |
+| `crawler/` | `daemon`, `recorder`, `state`, `arrival_poller`, `stop_passage`(통과 판정기, 순수), `cache_refresh`, `timetable_crawl`, `parsers` |
 | `data/` | `constants.py`(정적 노선·정류장 메타), `timetable.py`(시간표 로드·검증·캐시) |
-| `domain/` | **순수 뷰모델 빌더** — board, board_decoy(자동 브라우저용 교란 출발 게시판, §6), busno, stops, running, unist_board, unist_timetable, busan, seoul, rail_board(발차 안내판·정차역 띠), rail_match(동해선 시각 매칭). client·clock 주입 |
+| `domain/` | **순수 뷰모델 빌더** — board, board_decoy(자동 브라우저용 교란 출발 게시판, §6), busno, stops, running, unist_board, unist_timetable, busan, seoul, rail_board(발차 안내판·정차역 띠), rail_match(동해선 시각 매칭), trip_match(통과 기록의 차를 시간표 편에 맞춤). client·clock 주입 |
 | `services/` | 파일 기반 스토어·에디터 — board_support, holiday_*, special_timetable, via_editor, changelog_editor, crawl_settings, audit_log, auth, backup, recrawl_job, *_status, log_reader, stop_cache, timetable_editor, route_map_ab(노선도 A/B 카운터) |
 | `web/` | Flask 팩토리(`app.py`: CSRF·i18n·Server-Timing·정적 캐시), `routes/`, `templates/`, `static/`, `i18n.py`, `route_diagram.py`(노선도 SVG·노선 경로 데이터), `route_lines.py`(노선별 목록 뷰모델), `scrape_guard.py`(자동 브라우저·AI 에이전트 UA 판별·교란 seed·AI 안내 주소 키·robots.txt 본문, §6) |
 
@@ -89,7 +89,8 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | 테이블 | 용도 | 비고 |
 |---|---|---|
 | `bus_timelog(idx, stop_id, route_id, route_nm, vehicle_number, stop_name)` | 버스 통과 기록 | `UNIQUE(idx, vehicle_number, stop_id)` + `INSERT OR IGNORE` |
-| `bus_arrival_cache(stop_id PK, payload JSON, fetched_at)` | 도착정보 캐시 | arrival 워커 upsert, 웹은 읽기만 |
+| `bus_arrival_cache(stop_id PK, payload JSON, fetched_at)` | 도착정보 캐시 | arrival 워커 upsert(조회 실패 시 덮지 않음), 웹은 읽기만 |
+| `stop_passage(passed_at, stop_id, route_id, route_name, vehicle_number, first_seen_at, first_stops_left)` | 울산 도착정보로 판정한 정류장 통과 기록. 진목회관·울산역 등 8곳, 노선 가리지 않음. `bus_timelog` 와 섞지 않는다 | arrival 워커 insert (`db/repo_passage`) |
 
 - `create_schema` 는 **멱등**이다. 웹도 첫 read 연결 때 호출한다(워커 부팅 순서에 의존하지 않기 위해, [PM-009](../refactor/postmortems/PM-009-lite-500-schema-boot-order.md)).
 - PostgreSQL 코드(psycopg2 지연 import)는 남아 있지만 **배포는 SQLite 단독**이다.
@@ -98,14 +99,17 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 
 | 파일 | 소유 모듈 | 쓰기 방식 | git |
 |---|---|---|---|
-| `timetable/<노선>.json` `{"0"/"1"/"2": {출발지: ["HH:MM"]}}` (UNIST 5노선 + 수집 전용 5001·1224 + 울산역 경유 시간표 전용 523·318·314·413·543 — `constants.VIA_STATION_ROUTES`, `TRACKED_ROUTES` 밖이라 통과 기록은 없음, #20) | data/timetable, crawler/timetable_crawl | atomic | **추적** |
+| `timetable/<노선>.json` `{"0"/"1"/"2": {출발지: ["HH:MM"]}}` (UNIST 6노선 + 수집 전용 5001·1224 + 울산역 경유 523·318·314·327·413·543 — `constants.VIA_STATION_ROUTES`, 시간표만 노선 단위 수집, #20·#43. 413·543 의 출발지 키는 `VIA_STATION_CLASSES` 의 운행편이고 그날 없는 편은 `[]`) | data/timetable, crawler/timetable_crawl | atomic | **추적** |
+| `timetable_vacation/<노선>.json` (방학 표. 형식은 평상시와 같고 요일 키도 0/1/2. 평상시 폴더의 형제 폴더이며 방학 크롤은 여기에만 쓴다. 전 요일 0행인 노선은 파일을 만들지 않는다 — 327) | data/timetable(`vacation_timetable_dir`), crawler/timetable_crawl | atomic | 추적 |
 | `timetable/special/<edition>/<노선>.json`, `special_timetables.json` | services/special_timetable | atomic | 미추적 |
+| `vacation_periods.json` `[{"start","end"}]` (방학 기간 YYYY-MM-DD, 양끝 포함, 여러 개). 저장할 때는 형식 오류·역순·겹침을 거부하고, 읽을 때 파일이 없으면 방학 없음, 깨졌으면 경고 후 그 값을 버린다 | services/vacation_periods, `/admin/timetable` | **locked_update_json** | ignore(런타임) |
 | `changelog.json` `[{"date","description"}]` (오래된 순) | services/changelog_editor | atomic | **추적** |
 | `holidays.json`(관리자 지정) / `holiday_cache.json`(API 캐시) | holiday_editor / holiday_service | atomic | 미추적 |
 | `via_overrides.json` | via_editor | atomic | 미추적 |
 | `rail_timetable.json` `{"trains": {"pairs": {"<출발>-<도착>": {"dates": {"YYYY-MM-DD": {"trains", "suspect"}}}}}, "metro": {"schedules": {"<역>:<U/D>:<01/02/03>": {"times"}}}}` | services/rail_timetable (cache-refresh·`crawl-rail`) | **locked_update_json** | ignore(런타임) |
-| `ktx_leg_profile.json` `{"period", "sources", "legs": {구간: {"by_day": {"0/1/2": {"all", "hours": {H: {n,min,p10,p50,p90,max}}}}}}}` (513 구간 소요, /ktx 입력. `min`·`max` 는 #21 부터 — 저장소 파일은 2026-09-30 생성분이라 아직 없고, 화면은 그 칸을 '–' 로 둔다) | services/leg_profile (CLI `build-leg-profile`, `/admin/rail` 후보→적용) | atomic | **추적** |
+| `ktx_leg_profile.json` `{"period", "sources", "legs": {구간: {"by_day": {"0/1/2": {"all", "hours": {H: {n,min,p10,p50,p90,max}}}}}}}` (513·환승 버스 구간 소요, /ktx 입력. 진목회관 환승 상대의 `t*` 구간은 `stop_passage` 로만 잰다 — 기점 구간은 편 맞추기 `domain/trip_match` 의 시간표 출발 → 통과, 짝 구간은 같은 차량의 두 정류장 통과. 나머지는 `bus_timelog`·TSV 로만 재고 두 기록을 섞지 않는다. `min`·`max` 는 #21 부터 — 저장소 파일은 2026-09-30 생성분이라 아직 없고, 화면은 그 칸을 '–' 로 둔다) | services/leg_profile (CLI `build-leg-profile`, `/admin/rail` 후보→적용) | atomic | **추적** |
 | `nopo_leg_profile.json` (같은 형식, 743·753·1224 → 좋은삼정병원앞 소요 실측, /busan 노포 연계 입력) | services/nopo_profile (cache-refresh 하루 1회, 기록 없으면 기존 파일 유지) | atomic | ignore |
+| `stop_id_check.json` `{"checked_at", "route_count", "unchecked", "mismatches", "to_check", "last_failed_at"}` (정류장 ID 점검 결과, 관리자 대시보드 입력. api-usage §3.1) | services/stop_id_check (cache-refresh 주 1회, CLI `check-stop-ids`) | **locked_update_json** | ignore(런타임) |
 | `ktx_leg_profile.candidate.json` / `.prev.json` (관리자 재계산 후보·이전 값), `rail_crawl_*`·`ktx_profile_*` 잡 메타·진행 | admin_rail, recrawl_job | atomic / locked | ignore |
 | `ktx_settings.json` (연계표 환승 최소 시간 기본값 0~30분) | services/ktx_settings (`/admin/rail`) | atomic | 미추적 |
 | `crawl_settings.json` (폴링 주기 3~600s) | services/crawl_settings | atomic | 미추적 |
@@ -123,7 +127,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
   - **테이블 생성 시점**: 앱 기동(`create_app`)에서 `CREATE TABLE IF NOT EXISTS`, 그리고 기록 때 "no such table" 이면 테이블만 다시 만든다(안전망, 이관은 안 함). 보존 기간(400일)보다 오래된 행은 기동 때 지우고, 요약은 그 기간 안의 행만 읽는다. 운영 DB 는 재시작만으로 반영되며 마이그레이션 명령은 없다.
   - **JSON 이력 이관**: `ensure_counter_store` 가 `BEGIN IMMEDIATE` 안에서 `route_map_ab_meta` 의 `legacy_json_migrated` 표시를 확인하고, 없을 때만 `route_map_ab.json` 값을 `n = n + excluded.n` 으로 더한 뒤 표시를 남긴다(워커 동시 기동에도 한 번). 이후 JSON 은 백업으로만 남는다. JSON 이 깨져 이관이 실패하면 로그만 남기고 완료 표시 없이 테이블 값만 읽으므로 관리자 대시보드는 열리고, 파일을 고치면 다음 기동·조회 때 이관된다. 배포 전제: 재시작이 워커 전체를 교체한다(배포 중 옛 코드 워커가 JSON 에 쓴 값은 반영되지 않는다).
   - **알려진 한계**: 크롤러가 같은 DB 에 쓰는 동안 기록이 busy_timeout(1초)까지 기다릴 수 있고(꼬리 지연), 만료되면 그 1회 카운트는 유실되어 `route_map_ab 기록 실패` 로그만 남는다. 둘 다 받아들인 사항이다.
-- 백업 화이트리스트([services/backup.py](../../bushexa/services/backup.py)): `holidays.json`, `special_timetables.json`, `via_overrides.json`, `crawl_settings.json`, `notices.json`, `ktx_settings.json`, `timetable/special/**`. `notices.json` 은 복구 때 항목 단위까지 검증한다.
+- 백업 화이트리스트([services/backup.py](../../bushexa/services/backup.py)): `holidays.json`, `special_timetables.json`, `via_overrides.json`, `crawl_settings.json`, `notices.json`, `ktx_settings.json`, `vacation_periods.json`, `timetable/special/**`. `notices.json` 은 복구 때 항목 단위까지 검증한다.
 - `bushexa/web/static/data/changelog.json` 은 **시드(fallback)** 이며 2025-08 이후 갱신되지 않았다. 변경이력은 `data/changelog.json` 을 고친다.
 
 ## 5. 핵심 불변식 (Invariants)
@@ -134,9 +138,9 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | I-2 | 여러 프로세스/워커가 read-modify-write 하는 파일은 `locked_update_json`(fcntl). atomic write 는 **lost update 를 막지 못한다**. | fileio.py `locked_update_json` |
 | I-3 | 웹 프로세스 상태(잡, lockout 등)를 `current_app.config`·모듈 전역에 두지 않는다. gunicorn 워커가 2개 이상이다. | review #6, #9 |
 | I-4 | 공개 라우트는 외부 API 호출 금지. `board_support.arrival_client`(DB 캐시)만 사용. 예외는 관리자 recrawl·특별시간표 미리보기뿐. | ADR-010 |
-| I-5 | 시간표 선택 우선순위는 **특별편 > 공휴일 > 요일**이며 `services/board_support.timetable_provider_for` 하나로만 결정한다. 라우트에서 `get_timetable` 을 직접 부르지 않는다. | board_support.py, review #4·#5 |
+| I-5 | 날짜별 시간표는 **특별편 지정일 > 방학 기간의 방학 표 > 평상시 표** 순서로 고르고, 요일 키는 공휴일 > 요일로 정한다. `services/board_support.timetable_provider_for(운행일)` 로만 결정한다. 방학 표 파일이 없는 노선은 평상시 표를 쓴다. 파일은 있는데 그 요일·출발지가 없으면 평상시 시각으로 채우지 않고 '시간표 없음'으로 다룬다(두 표가 섞이지 않게). 평일·토·휴일 탭을 직접 고른 화면은 `regular_timetable_provider(오늘)` 을 써서 특별편 없이 방학 여부만 적용한다. 라우트에서 `get_timetable` 을 직접 부르지 않는다. | board_support.py, review #4·#5, #43 |
 | I-6 | 시간대는 `time_utils.KST` 하나. `ZoneInfo("Asia/Seoul")` 리터럴·naive `datetime.now()` 금지. 시간 의존 코드는 `Clock` 주입. | ADR-008 |
-| I-7 | 노선·정류장 ID와 문구는 `data/constants.py` 에만 둔다(`UNIST_VIA_STOP_ID`, `ROUTEID`, `EXTRA_TRACKED_ROUTES`·`TRACKED_ROUTES`(수집 전용 노선, UNIST 화면 제외), `VIA_STOPS`, `SERACH_STOPS`, `STOP_IDS`, `clean_stop_name`). `STOP_IDS[...]` 직접 인덱싱 금지, `.get` 사용. | ADR-011, PM-001 H3 |
+| I-7 | 노선·정류장 ID와 문구는 `data/constants.py` 에만 둔다(`UNIST_VIA_STOP_ID`, `ROUTEID`, `EXTRA_TRACKED_ROUTES`·`VIA_STATION_ROUTES`·`TRACKED_ROUTES`(수집 전용 노선, UNIST 화면 제외), `RETIRED_STOP_IDS`(옛 ID 기록 읽기), `VIA_STOPS`, `SERACH_STOPS`, `STOP_IDS`, `clean_stop_name`). `STOP_IDS[...]` 직접 인덱싱 금지, `.get` 사용. | ADR-011, PM-001 H3 |
 | I-8 | 데몬 루프는 예외로 죽지 않는다. 격리 단위는 cycle > route > request, 삼킨 예외는 반드시 로그. | ADR-013 |
 | I-9 | "비어 있음"과 "오류"를 구분한다. API 오류를 빈 리스트로 돌려주거나, 실패 결과로 좋은 캐시/파일을 덮어쓰지 않는다. | review #1~#3, [PM-008](../refactor/postmortems/PM-008-holiday-silent-empty-and-overwrite.md) |
 | I-10 | 설정 우선순위: env > `secret/` 파일. 새 설정은 env 로 추가하고 `.env.example` 에 문서화한다. | ADR-005, config.py |
@@ -190,7 +194,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `BUSHEXA_TIMETABLE_DIR` | `data/timetable` | 테스트·실험 시 격리용 |
 | `MANAGER_PASSWORD` | 없음 | 관리자 비밀번호 override |
 
-CLI: `serve`, `crawl-once --route RID [--dry-run]`, `crawl-loop`, `arrival-loop`, `cache-refresh-loop`, `init-db [--reset]`, `crawl-timetable [--vacation] [--only 번호 …]`(`--only` 는 지정 노선만 받아 다른 시간표 파일을 덮지 않음), `build-leg-profile [--tsv 파일 …] [--db URL] [--out 경로]`, `debug-running --route --date [--db 스냅샷] [-v]`(운행 재구성 진단, config 불필요 — 운영 DB 스냅샷은 `data/debug/` 에 두며 ignore 됨). 데몬은 SIGTERM/SIGINT 로 정상 종료하고 역할별 로그 파일(`bushexa.log`, `bushexa-crawl.log`, `bushexa-arrival.log`, `bushexa-cache.log`)을 쓴다.
+CLI: `serve`, `crawl-once --route RID [--dry-run]`, `crawl-loop`, `arrival-loop`, `cache-refresh-loop`, `init-db [--reset]`, `check-stop-ids`(정류장 ID 즉시 점검, 종료 코드 0 일치 / 1 불일치 / 2 조회 실패), `crawl-timetable [--vacation] [--only 번호 …]`(`--vacation` 은 방학 표를 `timetable_vacation/` 에만 쓴다. `--only` 는 지정 노선만 받아 다른 시간표 파일을 덮지 않음), `build-leg-profile [--tsv 파일 …] [--db URL] [--out 경로]`, `debug-running --route --date [--db 스냅샷] [-v]`(운행 재구성 진단, config 불필요 — 운영 DB 스냅샷은 `data/debug/` 에 두며 ignore 됨). 데몬은 SIGTERM/SIGINT 로 정상 종료하고 역할별 로그 파일(`bushexa.log`, `bushexa-crawl.log`, `bushexa-arrival.log`, `bushexa-cache.log`)을 쓴다.
 
 ## 8. ADR 현행성
 

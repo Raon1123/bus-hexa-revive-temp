@@ -82,9 +82,12 @@ from bushexa.services.notices import (
     to_notice,
 )
 from bushexa.services.special_timetable import SpecialTimetableService, default_special_path
+from bushexa.services.stop_id_check import load_check
 from bushexa.services.recrawl_job import RecrawlJob, ConflictError
 from bushexa.services import route_map_ab
 from bushexa.services.timetable_editor import TimetableEditor, ValidationError
+from bushexa.services.board_support import regular_timetable_provider
+from bushexa.services.vacation_periods import VacationPeriodStore, default_vacation_path
 from bushexa.services.via_editor import ViaEditor, default_via_path
 from bushexa.time_utils import KSTClock, get_now, is_holiday
 
@@ -319,7 +322,8 @@ def dashboard() -> str:
     config = current_app.config["BUSHEXA_CONFIG"]
     ab = route_map_ab.summary(route_map_ab.db_path_for(config), get_now().date(),
                               legacy_json=route_map_ab.default_path(config.data_dir))
-    return render_template("admin/dashboard.html", route_map_ab=ab)
+    return render_template("admin/dashboard.html", route_map_ab=ab,
+                           stop_check=load_check(config.data_dir))
 
 
 @bp.get("/password")
@@ -543,6 +547,22 @@ _WEEKDAY_TABS: list[tuple[str, str]] = [
 ]
 
 
+def _vacation_store() -> VacationPeriodStore:
+    config = current_app.config["BUSHEXA_CONFIG"]
+    return VacationPeriodStore(default_vacation_path(config.data_dir))
+
+
+def _today_timetable_label(today: date) -> str:
+    """오늘 공개 화면이 어느 시간표를 쓰는지 한 줄."""
+    svc = _special_svc()
+    edition_id = svc.get_edition_for_date(today.strftime("%Y%m%d"))
+    if edition_id and svc.edition_exists(edition_id):
+        return f"특별 시간표 ({edition_id})"
+    if _vacation_store().is_vacation(today):
+        return "방학 시간표 (방학 표가 없는 노선은 평상시 시간표)"
+    return "평상시 시간표"
+
+
 def _get_timetable_editor() -> TimetableEditor:
     """공개 라우트와 동일한 디렉터리(timetable_dir)를 읽고 쓰는 에디터.
 
@@ -571,7 +591,40 @@ def timetable_index() -> str:
     """노선 목록 — 편집 진입점 (TP-009 §2 #1)."""
     editor = _get_timetable_editor()
     routes = editor.list_routes()
-    return render_template("admin/timetable_index.html", routes=routes)
+    today = KSTClock().now().date()
+    return render_template("admin/timetable_index.html", routes=routes,
+                           periods=_vacation_store().load(), today=today,
+                           today_label=_today_timetable_label(today))
+
+
+@bp.post("/timetable/vacation/add")
+@login_required
+def vacation_add() -> Response:
+    """방학 기간 추가. 형식 오류·역순·겹침은 거부 사유를 보이고 저장하지 않는다."""
+    start = (request.form.get("start") or "").strip()
+    end = (request.form.get("end") or "").strip()
+    try:
+        _vacation_store().add(start, end)
+    except ValueError as exc:
+        flash(f"방학 기간을 저장하지 않았습니다: {exc}", "error")
+    else:
+        flash(f"방학 기간 {start} ~ {end} 을 추가했습니다.", "success")
+        _audit("vacation.add", start=start, end=end)
+    return redirect(url_for("admin.timetable_index"))
+
+
+@bp.post("/timetable/vacation/delete")
+@login_required
+def vacation_delete() -> Response:
+    """방학 기간 삭제."""
+    start = (request.form.get("start") or "").strip()
+    end = (request.form.get("end") or "").strip()
+    if not _vacation_store().remove(start, end):
+        flash(f"방학 기간 {start} ~ {end} 이 없습니다.", "error")
+    else:
+        flash(f"방학 기간 {start} ~ {end} 을 삭제했습니다.", "success")
+        _audit("vacation.delete", start=start, end=end)
+    return redirect(url_for("admin.timetable_index"))
 
 
 @bp.get("/timetable/<busno>")
@@ -590,6 +643,7 @@ def timetable_edit(busno: str) -> str:
         busno=busno,
         data=data,
         weekday_tabs=_WEEKDAY_TABS,
+        vacation_today=_vacation_store().is_vacation(KSTClock().now().date()),
     )
 
 
@@ -636,6 +690,7 @@ def timetable_save(busno: str) -> Response:
             data=data,
             weekday_tabs=_WEEKDAY_TABS,
             errors=exc.issues,
+            vacation_today=_vacation_store().is_vacation(KSTClock().now().date()),
         ), 422
     flash(f"{busno} 시간표가 저장되었습니다 (백업 생성됨).", "success")
     _audit("timetable.save", busno=busno)
@@ -650,7 +705,8 @@ def _make_crawl_fn():
     """운영 재크롤 함수: W4 crawl_all_timetables에 config/client를 바인딩한 closure.
 
     시그니처는 TimetableCrawlJob이 요구하는 ``(*, vacation, on_progress) -> None``.
-    timetable_dir()(공개 라우트와 동일 dir)에 5개 노선 JSON을 원자적으로 기록한다.
+    전 노선 JSON을 원자적으로 기록한다 — 평상시 표는 timetable_dir()(공개 라우트와 동일 dir),
+    ``vacation=True`` 면 방학 표를 timetable_vacation/ 에 쓰고 평상시 표는 바꾸지 않는다.
     client/import는 호출 시점에 묶어 app-factory import 비용을 피한다.
     """
     config = current_app.config["BUSHEXA_CONFIG"]
@@ -1353,20 +1409,20 @@ def _get_holiday_client() -> HolidayClient:
 # F1 — 특별 시간표 "그날 미리보기" /admin/special/preview
 # ─────────────────────────────────────────────────
 
-def _collect_preview_timetable(weekday_code: int, *, dir=None) -> dict:
+def _collect_preview_timetable(weekday_code: int, provider) -> dict:
     """전 노선·출발지의 적용 시각을 {busno: {departure: [times]}}로 수집(렌더링용).
 
     _resolve_preview의 특별편/요일 분기 쌍둥이 루프 2벌을 대체. 누락 파일·키는
     빈 목록으로 흡수해 미리보기가 끊기지 않게 한다.
     """
-    from bushexa.data.timetable import get_busroute_info, get_timetable
+    from bushexa.data.timetable import get_busroute_info
     busnos, departure_dict = get_busroute_info()
     timetable: dict = {}
     for busno in busnos:
         timetable[busno] = {}
         for dep in departure_dict.get(busno, []):
             try:
-                times = get_timetable(busno, weekday_code, dep, dir=dir)
+                times = provider(busno, weekday_code, dep)
             except (FileNotFoundError, KeyError):
                 times = []
             timetable[busno][dep] = times
@@ -1388,7 +1444,9 @@ def _resolve_preview(target_date: date) -> tuple[str, str | None, dict]:
     if edition_id and svc.edition_exists(edition_id):
         label = f"특별편 ({edition_id})"
         # 특별편 데이터는 단일 시간표(요일 구분 없음) — weekday 0으로 조회
-        timetable = _collect_preview_timetable(0, dir=svc.edition_dir(edition_id))
+        ed_dir = svc.edition_dir(edition_id)
+        timetable = _collect_preview_timetable(
+            0, lambda bn, wd, dep: get_timetable(bn, wd, dep, dir=ed_dir))
         return label, edition_id, timetable
 
     # 2. 공휴일/요일 분류
@@ -1412,7 +1470,11 @@ def _resolve_preview(target_date: date) -> tuple[str, str | None, dict]:
         _wd_labels = {0: "평일", 1: "토요일", 2: "일요일"}
         label = _wd_labels.get(weekday_code, "평일")
 
-    return label, None, _collect_preview_timetable(weekday_code)
+    config = current_app.config["BUSHEXA_CONFIG"]
+    if _vacation_store().is_vacation(target_date):
+        label += " · 방학 시간표"
+    return label, None, _collect_preview_timetable(
+        weekday_code, regular_timetable_provider(config, target_date))
 
 
 @bp.get("/special/preview")

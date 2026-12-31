@@ -5,6 +5,8 @@ import threading
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from bushexa.crawler.cache_refresh import run_cache_refresh_loop
 
 KST = ZoneInfo("Asia/Seoul")
@@ -263,3 +265,25 @@ def test_refresh_rail_isolates_train_failure_and_skips_fresh_sections(tmp_path):
     refresh_rail(cfg, clock=clock, only_if_stale=True, train_client=_Trains(), subway_client=_Metro())
     assert _Metro.calls == metro_calls          # 오늘 성공 → 건너뜀
     assert _Trains.calls > 0
+
+
+@pytest.mark.parametrize("failing", [None, False, True])
+def test_refresh_timetables_fetches_both_and_isolates_failure(monkeypatch, failing):
+    """새벽 갱신은 평상시·방학 표를 둘 다 받고, 한쪽이 실패해도 다른 쪽을 받은 뒤 실패를 알린다."""
+    from bushexa.crawler import cache_refresh, timetable_crawl
+
+    calls = []
+
+    def fake_crawl(client, *, vacation=False, on_progress=None):
+        calls.append(vacation)
+        if vacation is failing:
+            raise RuntimeError("ulsan down")
+        return {"513": None}
+
+    monkeypatch.setattr(timetable_crawl, "crawl_all_timetables", fake_crawl)
+    if failing is None:
+        assert cache_refresh.refresh_timetables(None, client=object()) == {"513": None}
+    else:
+        with pytest.raises(RuntimeError):
+            cache_refresh.refresh_timetables(None, client=object())
+    assert calls == [False, True]

@@ -166,3 +166,113 @@ def test_ktx_page_shows_spread_table_when_profile_present(client):
         html = c.get("/ktx" + suffix).get_data(as_text=True)
         assert 'id="leg-spread"' in html
         assert "ktx.spread." not in html and "ktx.leg." not in html
+
+
+def _full_profile():
+    """모든 구간 10분(표본 20) — 환승 상대가 모두 계산에 들어간다."""
+    from bushexa.data.constants import KTX_LEGS
+    stats = {"n": 20, "p10": 10.0, "p50": 10.0, "p90": 10.0}
+    return {"version": 1, "period": ["2026-01-22", "2026-06-01"],
+            "legs": {k: {"by_day": {d: {"all": stats, "hours": {}} for d in "012"}} for k in KTX_LEGS}}
+
+
+def _row(html, label):
+    """② 안(진목회관 환승) 구간에서 행 이름이 ``label`` 인 행의 칸들."""
+    part = html[html.index('class="ktx-opt"><th scope="row">② '):]
+    return re.search(rf'<th scope="row">{re.escape(label)}</th>(.*?)</tr>', part, re.S).group(1)
+
+
+def _bus_numbers(cells):
+    return set(re.findall(r'<small class="ktx-busno">(\d+)</small>', cells))
+
+
+def _put_train(data_dir, pair, dep, arr):
+    today = KSTClock().now().date().isoformat()
+    store = _store(pair, today)
+    store["trains"]["pairs"][pair]["dates"][today]["trains"][0].update(
+        dep=f"{today}T{dep}:00+09:00", arr=f"{today}T{arr}:00+09:00")
+    atomic_write_json(data_dir / "rail_timetable.json", store)
+
+
+@pytest.mark.parametrize("direction, pair, train, feeder_rows, trunk_rows", [
+    ("out", "NATH13717-NAT014445", ("12:00", "12:20"),
+     ("UNIST 발 (버스)", "진목회관 착 · 길 건너기"), ("진목회관 발", "울산역 착")),
+    ("in", "NAT014445-NATH13717", ("11:40", "12:00"),
+     ("진목회관 발", "UNIST(경유) 착"), ("울산역 발", "진목회관 착 · 길 건너기")),
+])
+def test_transfer_option_shows_both_bus_numbers_in_every_bus_cell(
+        client, direction, pair, train, feeder_rows, trunk_rows):
+    """② 안의 모든 버스 시각 칸에 그 버스 번호가 붙는다 — 진목회관↔울산역 버스와 UNIST 버스 둘 다."""
+    c, data_dir = client
+    _put_train(data_dir, pair, *train)
+    atomic_write_json(data_dir / "ktx_leg_profile.json", _full_profile())
+    html = c.get(f"/ktx?dir={direction}&to=busan").data.decode()
+    assert "② 진목회관 환승" in html
+    for label in feeder_rows:
+        nos = _bus_numbers(_row(html, label))
+        assert nos and nos <= {"513", "713", "743", "753", "1413"}, label
+    for label in trunk_rows:
+        nos = _bus_numbers(_row(html, label))
+        assert nos and nos <= {"5001", "523", "318", "314", "327", "413", "543"}, label
+    assert "아직 계산에 넣지 않은 버스" not in html
+
+
+def test_ktx_page_names_buses_still_waiting_for_records(client):
+    """통과 기록이 모자란 버스는 번호를 적어 알린다(ko·en). 근사로 넣은 327 오는 편은 빠진 목록에 없다."""
+    import json
+    from pathlib import Path
+
+    c, data_dir = client
+    _put_train(data_dir, "NAT014445-NATH13717", "11:40", "12:00")
+    repo = Path(__file__).resolve().parents[1] / "fixtures" / "ktx" / "leg_profile_before_passages.json"
+    atomic_write_json(data_dir / "ktx_leg_profile.json", json.loads(repo.read_text(encoding="utf-8")))
+    for lang, head in (("ko", "아직 계산에 넣지 않은 버스"), ("en", "Not included yet")):
+        html = c.get(f"/ktx?dir=in&to=busan&lang={lang}").data.decode()
+        line = re.search(rf'<p class="busan-note ktx-excluded">[^<]*{head}[^<]*</p>', html).group(0)
+        for no in ("314", "318", "413", "523", "543", "1413"):
+            assert no in line
+        assert "327" not in line and "5001" not in line
+        assert "ktx.excluded" not in html and "ktx.origin." not in html
+
+
+def test_via_section_hides_directions_skipping_unist(client):
+    """UNIST 에 서지 않는 방향(통도사·석남사·양우내안애 출발)은 하단 시간표에 없고 327 은 양방향이 있다.
+    방향 번호 가정 문구는 없다."""
+    c, _ = client
+    html = c.get("/ktx").data.decode()
+    via = html[html.index('id="via-buses"'):]
+    for gone in ("통도사 출발", "석남사 출발", "양우내안애 출발"):
+        assert gone not in via
+    block = via[via.index("<summary>327"):]
+    block = block[:block.index("</details>")]
+    assert "삼남 출발" in block and "명촌 출발" in block
+    assert "덕하 (양우내안애행) 출발" in via and "짝지은 것" not in via
+    en = c.get("/ktx?lang=en").data.decode()
+    en_via = en[en.index('id="via-buses"'):en.index("</section>", en.index('id="via-buses"'))]
+    assert "From Myeongchon · To Samnam" in en_via
+    assert not re.search("[가-힣]", en_via), re.findall("[가-힣]+", en_via)
+
+
+def test_via_note_says_loop_buses_skip_unist_on_the_way_back(client):
+    """오는 편 화면 안내: 413·543 순환은 울산역에서 돌아올 때 UNIST 에 서지 않고, 석남사↔울산역 413 편은
+    진목회관에 서지 않는다(TAGO 경유정류소). 순환을 타면 UNIST입구에 내린다고 오해하지 않게 한다."""
+    c, _ = client
+    ko = c.get("/ktx?dir=in").get_data(as_text=True)
+    assert "울산역에서 돌아올 때는 서지 않아 진목회관에서 갈아탑니다" in ko
+    assert "울산역↔석남사만 다니는 413 편은 진목회관에 서지 않습니다" in ko
+    en = c.get("/ktx?dir=in&lang=en").get_data(as_text=True)
+    assert "coming back from the station they do not, so change at Jinmok Hall" in en
+    assert "between Ulsan Station and Seoknamsa do not stop at Jinmok Hall" in en
+
+
+def test_ktx_page_says_which_trips_of_a_bus_are_missing(client):
+    """한 번호의 일부 편만 소요를 모르면 그 기점만 '출발 편만'으로 적는다(413 석남사 출발, ko·en)."""
+    c, data_dir = client
+    _put_train(data_dir, "NAT014445-NATH13717", "11:40", "12:00")
+    profile = _full_profile()
+    del profile["legs"]["t413_seoknamsa_station"]
+    atomic_write_json(data_dir / "ktx_leg_profile.json", profile)
+    for lang, expected in (("ko", "413(석남사 출발 편만)"), ("en", "413 (only trips from Seoknamsa)")):
+        html = c.get(f"/ktx?dir=in&to=busan&lang={lang}").data.decode()
+        line = re.search(r'<p class="busan-note ktx-excluded">([^<]*)</p>', html).group(1)
+        assert line.split(": ", 1)[1] == expected

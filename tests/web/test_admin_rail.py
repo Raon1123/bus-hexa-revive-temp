@@ -167,3 +167,16 @@ def test_post_without_csrf_is_rejected(client):
     c, app, _ = client
     assert c.post("/admin/rail/recrawl", data={"days": "2"}).status_code in (400, 403)
     assert app.config["_RAIL_CRAWL_JOB"].calls == []
+
+
+def test_rail_page_lists_transfer_buses_not_yet_included(client):
+    """프로필에 통과 기록 구간이 없으면 환승에서 빠진 버스를 관리자 화면이 방향·요일별로 적는다."""
+    c, _, data_dir = client
+    save_profile(default_profile_path(data_dir), _profile(700, 61.0))
+    html = c.get("/admin/rail").data.decode()
+    block = html[html.index('id="ktx-buses"'):html.index("근사가 있는 구간의 실측 표본")]
+    assert block.count("<tr><td>가는 편</td>") == 3 and block.count("<tr><td>오는 편</td>") == 3
+    assert "아직 계산에 넣지 않은 버스" in block
+    for no in ("5001", "523", "318", "314", "327", "413", "543"):
+        assert no in block
+    assert "327 진목회관 → 울산역" in html                   # 근사 구간 표본 표

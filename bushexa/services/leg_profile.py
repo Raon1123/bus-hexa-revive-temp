@@ -6,9 +6,14 @@ CLI ``bushexa build-leg-profile`` 로 운영자가 다시 만든다(git 추적 �
 
 측정 방법: 같은 노선·같은 차량의 통과기록을 시각순으로 놓고, 출발 정류장 기록 뒤에 처음 나오는
 도착 정류장 기록과 짝짓는다. 그 사이에 출발 정류장이 다시 나오면(다음 운행) 새 기록으로 옮기고,
-``KTX_LEG_MAX_MIN`` 보다 긴 짝은 버린다. 시간대는 출발 정류장 기록 시각의 시(hour)이고,
+``KTX_LEG_MAX_MIN``(구간별 ``KTX_LEG_MAX_MIN_BY_LEG``) 보다 긴 짝은 버린다. 시간대는 출발 정류장 기록 시각의 시(hour)이고,
 표본이 적은 토·일요일을 위해 앞뒤 1시간을 합쳐(3시간 창) 분위수를 낸다. 창 표본이
 ``KTX_LEG_MIN_SAMPLES`` 미만인 시간대는 싣지 않는다 — 읽는 쪽이 요일구분 전체값으로 대체한다.
+
+진목회관 환승 상대 버스의 t* 구간(``KTX_PASSAGE_ORIGIN_LEGS``·``KTX_PASSAGE_PAIR_LEGS``)은 ``bus_timelog``
+가 아니라 도착정보 통과 기록 ``stop_passage`` 로만 잰다(명세 04 §3.0): 기점 구간은 시간표 편에 맞춘
+출발 → 정류장 통과(``domain/trip_match``), 짝 구간은 같은 차량의 두 정류장 통과. 나머지 구간은 두 기록을
+섞지 않는다.
 """
 from __future__ import annotations
 
@@ -20,7 +25,18 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Iterable, NamedTuple
 
-from bushexa.data.constants import KTX_LEG_MAX_MIN, KTX_LEG_MIN_SAMPLES, KTX_LEGS
+from bushexa.data.constants import (
+    KTX_LEG_MAX_MIN,
+    KTX_LEG_MAX_MIN_BY_LEG,
+    KTX_LEG_MIN_SAMPLES,
+    KTX_LEGS,
+    KTX_PASSAGE_ORIGIN_LEGS,
+    KTX_PASSAGE_PAIR_LEGS,
+    PASSAGE_TRIP_ROUTES,
+    RETIRED_STOP_IDS,
+)
+from bushexa.data.timetable import get_timetable
+from bushexa.domain.trip_match import match_trips
 from bushexa.fileio import atomic_write_json, read_json
 from bushexa.time_utils import get_weekday
 
@@ -34,6 +50,9 @@ class Passage(NamedTuple):
     stop_id: str
     route_id: str
     vehicle: str
+    from_arrivals: bool = False                            # stop_passage(도착정보) 기록
+    first_seen_at: datetime.datetime | None = None         # 그 정류장 응답에 처음 나타난 때
+    first_stops_left: int | None = None                    # 그때 남은 정류장 수
 
 
 def default_profile_path(data_dir) -> Path:
@@ -50,6 +69,11 @@ def parse_log_time(value: str) -> datetime.datetime | None:
     return None
 
 
+def _current_stop_id(stop_id: str) -> str:
+    """지난 기록의 옛 정류장 ID → 지금 ID(구간 정의는 새 ID 만 쓴다)."""
+    return RETIRED_STOP_IDS.get(stop_id, stop_id)
+
+
 def read_tsv_passages(path, route_ids: set[str]) -> list[Passage]:
     """레거시·현행 ``logs.tsv``(time, stop_id, route_id, vehicle_number, …)에서 대상 노선만 읽는다."""
     out: list[Passage] = []
@@ -60,7 +84,7 @@ def read_tsv_passages(path, route_ids: set[str]) -> list[Passage]:
             at = parse_log_time(row.get("time") or "")
             if at is None or not row.get("stop_id") or not row.get("vehicle_number"):
                 continue
-            out.append(Passage(at, row["stop_id"], row["route_id"], row["vehicle_number"]))
+            out.append(Passage(at, _current_stop_id(row["stop_id"]), row["route_id"], row["vehicle_number"]))
     return out
 
 
@@ -76,8 +100,46 @@ def read_db_passages(conn, route_ids: set[str]) -> list[Passage]:
     for idx, stop_id, route_id, vehicle in cur.fetchall():
         at = parse_log_time(idx or "")
         if at is not None and stop_id and vehicle:
-            out.append(Passage(at, stop_id, route_id, vehicle))
+            out.append(Passage(at, _current_stop_id(stop_id), route_id, vehicle))
     return out
+
+
+def _has_table(conn, name: str) -> bool:
+    from bushexa.db.connection import placeholder_for_conn
+
+    ph = placeholder_for_conn(conn)
+    sql = (f"SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = {ph}" if ph == "?"
+           else f"SELECT 1 FROM information_schema.tables WHERE table_name = {ph}")
+    cur = conn.cursor()
+    cur.execute(sql, (name,))
+    return cur.fetchone() is not None
+
+
+def read_stop_passages(conn, route_ids: set[str]) -> list[Passage]:
+    """``stop_passage`` 에서 대상 노선 통과 기록을 읽는다. 테이블이 없는 옛 DB 는 빈 목록(로그)."""
+    from bushexa.db.connection import placeholder_for_conn
+
+    if not _has_table(conn, "stop_passage"):
+        logger.info("stop_passage 테이블이 없는 DB — 도착정보 통과 기록 없이 계산합니다")
+        return []
+    ph = ",".join(placeholder_for_conn(conn) for _ in route_ids)
+    cur = conn.cursor()
+    cur.execute(f"SELECT passed_at, stop_id, route_id, vehicle_number, first_seen_at, first_stops_left "
+                f"FROM stop_passage WHERE route_id IN ({ph})", sorted(route_ids))
+    out = []
+    for passed, stop_id, route_id, vehicle, first_seen, left in cur.fetchall():
+        at = parse_log_time(passed or "")
+        if at is not None and stop_id and vehicle:
+            out.append(Passage(at, _current_stop_id(stop_id), route_id, vehicle, True,
+                               parse_log_time(first_seen or ""), left))
+    return out
+
+
+def _passage_route_ids(legs: dict) -> set[str]:
+    """``legs`` 가운데 통과 기록으로 재는 구간의 버스가 쓰는 route_id(변형 포함)."""
+    buses = {PASSAGE_TRIP_ROUTES[legs[name][0]][0] for name in legs
+             if name in KTX_PASSAGE_ORIGIN_LEGS or name in KTX_PASSAGE_PAIR_LEGS}
+    return {rid for rid, meta in PASSAGE_TRIP_ROUTES.items() if meta[0] in buses}
 
 
 def leg_samples(passages: Iterable[Passage], route_id: str, from_stop: str, to_stop: str,
@@ -101,6 +163,49 @@ def leg_samples(passages: Iterable[Passage], route_id: str, from_stop: str, to_s
                 start = None
     out.sort()
     return out
+
+
+def _pair_leg_samples(passages: list[Passage], route_id: str, from_stop: str, to_stop: str,
+                      max_minutes: float) -> list[tuple[datetime.datetime, float]]:
+    """통과 기록의 짝 구간. 같은 번호의 변형 route_id 가운데 두 정류장을 차례로 지나는 것도 함께 센다."""
+    busno = PASSAGE_TRIP_ROUTES[route_id][0]
+    out = []
+    for rid, (bus, _key, _origin, ords) in PASSAGE_TRIP_ROUTES.items():
+        if bus == busno and from_stop in ords and to_stop in ords and ords[from_stop] < ords[to_stop]:
+            out += leg_samples(passages, rid, from_stop, to_stop, max_minutes)
+    out.sort()
+    return out
+
+
+def _origin_leg_samples(matched: list, leg: str, to_stop: str,
+                        max_minutes: float) -> list[tuple[datetime.datetime, float]]:
+    """맞춘 편의 시간표 출발 → ``to_stop`` 통과 (출발 시각, 소요 분). 출발 지연이 포함된다."""
+    busno, keys = KTX_PASSAGE_ORIGIN_LEGS[leg]
+    out = []
+    for run in matched:
+        if run.busno != busno or run.key not in keys:
+            continue
+        for p in run.passages:
+            minutes = (p.at - run.departure).total_seconds() / 60
+            if p.stop_id == to_stop and 0 < minutes <= max_minutes:
+                out.append((run.departure, minutes))
+    out.sort()
+    return out
+
+
+def _departures_for(holiday_set: set[str], timetable_for):
+    """(번호, 시간표 키, 운행일) → 편 목록. 시간표가 없으면 (번호, 키)마다 한 번 경고하고 빈 목록."""
+    warned: set = set()
+
+    def departures(busno: str, key: str, day: datetime.date) -> list[str]:
+        try:
+            return list(timetable_for(day)(busno, get_weekday(day, holiday_set), key))
+        except (FileNotFoundError, KeyError) as exc:
+            if (busno, key) not in warned:
+                warned.add((busno, key))
+                logger.warning("편 맞추기: %s %s 시간표 없음: %s", busno, key, exc)
+            return []
+    return departures
 
 
 def _stats(values: list[float]) -> dict:
@@ -134,12 +239,28 @@ def summarize_samples(samples: list[tuple[datetime.datetime, float]], holiday_se
 
 def build_leg_profile(passages: list[Passage], holiday_set: set[str], *,
                       generated_at: str, sources: list,
-                      legs: dict = KTX_LEGS) -> dict:
-    """모든 ``KTX_LEGS`` 구간의 프로필 dict(파일 형식 그대로)."""
+                      legs: dict = KTX_LEGS, timetable_for=None) -> dict:
+    """모든 ``KTX_LEGS`` 구간의 프로필 dict(파일 형식 그대로).
+
+    ``timetable_for(운행일)`` 은 편 맞추기에 쓰는 시간표 provider 를 돌려준다(특별편 지정일 반영용).
+    주지 않으면 기본 시간표.
+    """
+    log_rows = [p for p in passages if not p.from_arrivals]
+    stop_rows = [p for p in passages if p.from_arrivals]
+    matched = []
+    if stop_rows and any(name in KTX_PASSAGE_ORIGIN_LEGS for name in legs):
+        matched = match_trips(stop_rows, _departures_for(holiday_set,
+                                                         timetable_for or (lambda _day: get_timetable)))
     out_legs = {}
     span: list[datetime.datetime] = []
     for name, (route_id, from_stop, to_stop) in legs.items():
-        samples = leg_samples(passages, route_id, from_stop, to_stop)
+        limit = KTX_LEG_MAX_MIN_BY_LEG.get(name, KTX_LEG_MAX_MIN)
+        if name in KTX_PASSAGE_ORIGIN_LEGS:
+            samples = _origin_leg_samples(matched, name, to_stop, limit)
+        elif name in KTX_PASSAGE_PAIR_LEGS:
+            samples = _pair_leg_samples(stop_rows, route_id, from_stop, to_stop, limit)
+        else:
+            samples = leg_samples(log_rows, route_id, from_stop, to_stop, limit)
         span += [samples[0][0], samples[-1][0]] if samples else []
         out_legs[name] = {"route_id": route_id, "from": from_stop, "to": to_stop,
                           "by_day": summarize_samples(samples, holiday_set)}
@@ -195,8 +316,11 @@ def source_meta(name: str, rows: list[Passage]) -> dict:
 
 def collect_passages(*, db_url: str | None = None, tsv_paths=(),
                      on_progress=None, legs: dict = KTX_LEGS) -> tuple[list[Passage], list[dict]]:
-    """DB(bus_timelog)·TSV 에서 ``legs``(기본 ``KTX_LEGS``) 노선 통과기록을 모아 중복을 뺀다. (통과기록, 출처)."""
-    route_ids = {leg[0] for leg in legs.values()}
+    """DB(bus_timelog·stop_passage)·TSV 에서 ``legs``(기본 ``KTX_LEGS``) 노선 통과기록을 모아 중복을 뺀다.
+    (통과기록, 출처). stop_passage 는 그 기록으로 재는 구간이 ``legs`` 에 있을 때만 읽는다."""
+    stop_route_ids = _passage_route_ids(legs)
+    route_ids = {leg[0] for name, leg in legs.items()
+                 if name not in KTX_PASSAGE_ORIGIN_LEGS and name not in KTX_PASSAGE_PAIR_LEGS}
     passages: list[Passage] = []
     sources: list[dict] = []
     for path in tsv_paths:
@@ -211,12 +335,18 @@ def collect_passages(*, db_url: str | None = None, tsv_paths=(),
         conn = create_connection(db_url)
         try:
             rows = read_db_passages(conn, route_ids)
+            stop_rows = read_stop_passages(conn, stop_route_ids) if stop_route_ids else []
         finally:
             conn.close()
         passages += rows
         sources.append(source_meta("bus_timelog", rows))
         if on_progress:
             on_progress({"stage": "read", "label": f"bus_timelog: {len(rows)}건", "ok": True})
+        if stop_rows:
+            passages += stop_rows
+            sources.append(source_meta("stop_passage", stop_rows))
+            if on_progress:
+                on_progress({"stage": "read", "label": f"stop_passage: {len(stop_rows)}건", "ok": True})
     # 같은 통과가 TSV·DB 에 겹쳐 있어도 한 번만 센다.
     passages = sorted(set(passages), key=lambda p: (p.route_id, p.vehicle, p.at))
     return passages, sources

@@ -246,3 +246,24 @@ def test_arrival_client_returns_cached_client():
     assert client1._repo.conn is client2._repo.conn, (
         "같은 config로 두 번 호출된 arrival_client는 동일 DB 연결을 사용해야 한다 (리뷰 #8)"
     )
+
+
+def test_arrival_client_hides_stale_cache_and_follows_poll_setting(tmp_path):
+    """화면용 client 는 3분 넘은 스냅샷을 숨긴다. 관리자가 폴링 주기를 늘리면(200초) 그 3배까지는 보인다."""
+    import datetime
+
+    from bushexa.db.repo_arrival import BusArrivalRepo
+    from bushexa.services.crawl_settings import CrawlSettingsStore, default_crawl_settings_path
+    from bushexa.time_utils import KSTClock
+
+    class _Cfg:
+        database_url = f"sqlite:///{tmp_path / 'a.db'}"
+        data_dir = tmp_path
+
+    client = arrival_client(_Cfg())
+    old = (KSTClock().now() - datetime.timedelta(seconds=400)).isoformat()
+    BusArrivalRepo(client._repo.conn).upsert(
+        "S", [{"route_id": "R", "present_stop": "p", "vehicle_no": "v", "arrival_time": 1}], old)
+    assert client.fetch_arrivals("S") == []
+    CrawlSettingsStore(default_crawl_settings_path(tmp_path)).save(arrival_poll_seconds=200)
+    assert len(arrival_client(_Cfg()).fetch_arrivals("S")) == 1

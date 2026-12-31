@@ -3,7 +3,8 @@
 배경: 공휴일/버스 시간표는 하루에도 자주 변하지 않는다. 화면 요청 경로에서 외부 API를
 동기 호출하면(과거 board의 공휴일 호출) cold 지연이 발생한다. 이 워커가 새벽 유휴시간
 (기본 02–03시)에 하루 1회 data.go.kr 공휴일 API·울산 시간표·TAGO 철도(열차·동해선) 시간표를
-호출해 영속 캐시(``holiday_cache.json`` / ``data/timetable/*.json`` / ``rail_timetable.json``)에
+호출해 영속 캐시(``holiday_cache.json`` / ``data/timetable/*.json`` · ``data/timetable_vacation/*.json`` /
+``rail_timetable.json``)에
 적재하고, 화면은 그 캐시만 읽는다.
 
 govtrack/arrival 데몬과 동일한 graceful 종료·sleep/clock 주입 패턴을 따른다(테스트 결정성).
@@ -42,12 +43,29 @@ def refresh_holidays(config, *, client=None, clock=None) -> set[str]:
 
 
 def refresh_timetables(config, *, client=None, on_progress=None) -> dict:
-    """전 노선 울산 시간표를 재크롤해 ``data/timetable/*.json``에 적재."""
+    """전 노선 울산 시간표의 평상시 표(``data/timetable/``)와 방학 표(``data/timetable_vacation/``)를 받는다.
+
+    한쪽이 실패해도 다른 쪽을 받고, 끝난 뒤 처음 실패를 다시 올린다. 반환값은 평상시 표의 {노선: 경로}.
+    """
     from bushexa.api_clients.ulsan_bis import UlsanBisClient
     from bushexa.crawler.timetable_crawl import crawl_all_timetables
     if client is None:
         client = UlsanBisClient(config.api_key)
-    return crawl_all_timetables(client, on_progress=on_progress)
+    written: dict = {}
+    error: Exception | None = None
+    for vacation, label in ((False, "평상시"), (True, "방학")):
+        try:
+            result = crawl_all_timetables(client, vacation=vacation, on_progress=on_progress)
+        except Exception as exc:
+            logger.error("%s 시간표 재크롤 실패: %s", label, exc, exc_info=True)
+            error = error or exc
+            continue
+        logger.info("%s 시간표 %d개 노선 기록", label, len(result))
+        if not vacation:
+            written = result
+    if error is not None:
+        raise error
+    return written
 
 
 def refresh_rail(config, *, clock=None, only_if_stale=False,
@@ -86,6 +104,14 @@ def refresh_rail(config, *, clock=None, only_if_stale=False,
             logger.error("동해선 시간표 갱신 실패(계속): %s", exc, exc_info=True)
 
 
+def refresh_stop_ids(config, *, client=None, clock=None) -> None:
+    """정류장 ID 점검. 마지막 성공이 7일 이상 지났을 때만 TAGO 경유 정류장을 조회한다."""
+    from bushexa.services.stop_id_check import is_due, run_check
+    clock = clock or KSTClock()
+    if is_due(config.data_dir, clock):
+        run_check(config, client=client, clock=clock)
+
+
 def refresh_all(config, *, do_timetable=True, clock=None) -> None:
     """공휴일·철도(+선택적으로 버스 시간표)를 갱신. 한쪽 실패가 다른 쪽을 막지 않는다.
 
@@ -112,6 +138,10 @@ def refresh_all(config, *, do_timetable=True, clock=None) -> None:
             logger.info("시간표 재크롤 완료: %d개 노선", len(written))
         except Exception as exc:
             logger.error("시간표 재크롤 실패(계속): %s", exc, exc_info=True)
+        try:
+            refresh_stop_ids(config, clock=clock)
+        except Exception as exc:
+            logger.error("정류장 ID 점검 실패(계속): %s", exc, exc_info=True)
 
 
 def _in_window(now_t, window) -> bool:

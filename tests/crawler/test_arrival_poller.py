@@ -55,7 +55,8 @@ def test_one_cycle_upserts_all():
     # upsert는 메인 스레드에서 stops 순서로 순차 — 순서 결정성은 여기서 보장된다.
     assert [u[0] for u in repo.upserts] == list(SERACH_STOPS)
     assert repo.upserts[0][1] == [{"route_id": "713", "present_stop": "명촌",
-                                   "vehicle_no": "울산71자3238", "arrival_time": 180}]
+                                   "vehicle_no": "울산71자3238", "arrival_time": 180,
+                                   "stops_left": None, "route_name": None}]
 
 
 def test_sequential_killswitch_preserves_call_order():

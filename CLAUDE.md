@@ -1,6 +1,6 @@
 # bushexa — AI 작업 가이드 (모든 세션이 먼저 읽는 파일)
 
-UNIST 경유 시내버스(513·713·743·753·1115)의 실시간 도착·시간표·운행 기록 웹 서비스.
+UNIST 경유 시내버스(513·713·743·753·1115·1413)의 실시간 도착·시간표·운행 기록 웹 서비스.
 Python 3.12 · Flask 3 · Jinja2 + HTMX · SQLite · uv · 단일 컨테이너(supervisord: web + 워커 3개).
 문서·주석·커밋 메시지는 **한국어**가 관례다.
 
@@ -38,7 +38,7 @@ scripts/recrawl_rail.sh                                                # 운영 
 bushexa/
   api_clients/  외부 API 어댑터. 모든 호출은 _http.get_with_service_key 경유
   crawler/      워커: govtrack(TAGO 버스위치 15s) / arrival(울산 도착 7s) / cache-refresh(공휴일·시간표 일 1회)
-  db/           SQLite: bus_timelog(통과 기록), bus_arrival_cache(도착정보 캐시)
+  db/           SQLite: bus_timelog(통과 기록), bus_arrival_cache(도착정보 캐시), stop_passage(정류장 통과 기록)
   data/         constants.py(노선·정류장 ID와 문구의 유일한 출처), timetable.py
   domain/       순수 뷰모델 빌더 (web·db·api 를 import 하지 않음)
   services/     파일 기반 스토어·에디터, board_support(공개 화면 공통 배선)
@@ -69,12 +69,11 @@ archive/        Streamlit 레거시 (수정 대상 아님)
 - 구조·API·UI 규칙을 바꾸면 해당 `docs/guide/*.md` 를 같은 커밋에서 갱신한다.
 - 이슈는 GitHub issue 번호로 참조한다(커밋 메시지 `Fixes #N` / `Refs #N`).
 
-## 알려진 미해결 문제 (2026-09-29)
+## 알려진 미해결 문제 (2026-12-31)
 
 | 문제 | 문서 |
 |---|---|
 | 관리자 비밀번호 해시가 git 이력에 남아 있음 — 다음 배포 때 운영자가 비밀번호 교체 | PM-013, README.txt |
 | 수정(PM-016) 이전 로그 파일에 API 키가 남아 있음 — 배포 때 1회 정리 | PM-016 §6.2 |
-| 울산 도착정보 호출 실패가 "도착 버스 없음"으로 캐시·표시됨 | api-usage §4 |
 | `BUSHEXA_ARRIVAL_POLL_SECONDS` 가 CLI 기본값에 가려 무효 | api-usage §4 |
 | 새 DB `/lite` 회귀 테스트 없음 | PM-009 |

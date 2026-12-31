@@ -56,5 +56,30 @@
     "link": "info",
     "priority": 0,
     "enabled": true
+  },
+  {
+    "id": "1413-new-2026",
+    "kind": "info",
+    "routes": [
+      "1413"
+    ],
+    "surfaces": [
+      "board",
+      "lite",
+      "unist",
+      "stops",
+      "timetable",
+      "busno"
+    ],
+    "show_from": "2026-12-31",
+    "show_until": "2027-01-31",
+    "effective_from": null,
+    "text": {
+      "ko": "1413번(UNIST ↔ 꽃바위, 울산대교 경유) 노선이 신설되었습니다. 천상·울산역·태화강역에는 서지 않습니다.",
+      "en": "New bus 1413 (UNIST ↔ Kkotbawi via Ulsan Bridge). It does not stop at Chunsang, Ulsan Station or Taehwagang Station."
+    },
+    "link": "info",
+    "priority": 0,
+    "enabled": true
   }
 ]

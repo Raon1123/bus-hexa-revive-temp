@@ -11,7 +11,7 @@ from __future__ import annotations
 from flask import Blueprint, current_app, render_template, request
 
 from bushexa.domain.unist_timetable import get_full_timetable_data
-from bushexa.services.board_support import timetable_provider_for
+from bushexa.services.board_support import regular_timetable_provider, timetable_provider_for
 from bushexa.services.holiday_service import read_effective_holidays
 from bushexa.time_utils import KSTClock, get_weekday
 
@@ -44,16 +44,16 @@ def timetable_page() -> str:
 
     # 특별 시간표: ?day 미지정(오늘)에 배정된 에디션이 있으면 provider 교체.
     # 리뷰 E6: 기존 복제 래퍼를 board_support.timetable_provider_for로 단일화.
-    # raw_day 지정 시 특별편을 적용하지 않는다(기존 동작 유지).
+    # raw_day 지정 시 특별편을 적용하지 않고, 방학 여부만 오늘 날짜로 정한다.
     if raw_day is None:
         timetable_provider = timetable_provider_for(config, today, holiday_set)
     else:
-        from bushexa.data.timetable import get_timetable
-        timetable_provider = get_timetable
+        timetable_provider = regular_timetable_provider(config, today)
 
     snapshot = get_full_timetable_data(
         weekday=day,
         clock=clock,
         timetable_provider=timetable_provider,
     )
-    return render_template("unist_timetable.html", snapshot=snapshot)
+    return render_template("unist_timetable.html", snapshot=snapshot,
+                           vacation_shown=bool(getattr(timetable_provider, "vacation_hits", None)))

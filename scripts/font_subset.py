@@ -67,6 +67,7 @@ SOURCE_GLOBS = (
     "bushexa/data/*.json",
     "data/changelog.json",
     "data/timetable/*.json",
+    "data/timetable_vacation/*.json",
     "data/ktx_leg_profile.json",
 )
 # 화면에 보이지 않는 안내문(AI 도구용, .ai-notice 숨김 블록·/ai-notice 페이지). 웹폰트로 그리지 않으므로

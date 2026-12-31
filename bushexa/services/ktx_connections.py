@@ -7,26 +7,28 @@ from __future__ import annotations
 import datetime
 
 from bushexa.data.constants import (
-    KTX_5001,
-    KTX_5001_FROM_STATION,
-    KTX_5001_TO_STATION,
+    JINMOK_TRUNKS,
     KTX_CONNECT_DESTS,
     KTX_LEG_SPREAD_LEGS,
     KTX_LEG_SPREAD_MIN_N,
-    KTX_JINMOK_IN_FEEDERS,
-    KTX_JINMOK_OUT_FEEDERS,
     KTX_IN_513_ORIGIN,
     KTX_OUT_513_ORIGIN,
     RAIL_ULSAN,
-    VIA_STATION_LOOP_BUSES,
+    VIA_STATION_CLASSES,
     VIA_STATION_ROUTES,
+    serves_unist,
 )
 from bushexa.domain.ktx_connect import (
+    BusStatus,
     ConnectTable,
     Transfers,
+    bus_statuses,
     build_inbound,
     build_outbound,
+    excluded_buses,
+    feeder_entries,
     reference_date,
+    trunk_entries,
 )
 from bushexa.services.board_support import timetable_provider_for
 from bushexa.services.leg_profile import default_profile_path, load_profile
@@ -85,6 +87,45 @@ def borrow_stops(train_day: dict, others: list[dict]) -> dict:
     return {**train_day, "trains": trains}
 
 
+def _bus_times(provider, busno: str, day: int, key: str) -> list[str]:
+    """``provider`` 로 읽은 시각 목록. 시간표에 그 키가 없으면 KeyError.
+
+    ``get_timetable`` 은 없는 키를 첫 단어로 대신 읽는다("덕하 (양우내안애행)" → "덕하"). 본선 시각을 변형 편의
+    것으로 세지 않도록, 첫 단어 키와 같은 목록이 나오면 키가 없는 것으로 본다.
+    """
+    times = list(provider(busno, day, key))
+    base = key.split()[0]
+    if base != key and times and times == list(provider(busno, day, base)):
+        raise KeyError(key)
+    return times
+
+
+def jinmok_timetables(provider, day: int, direction: str) -> tuple[dict, list[str]]:
+    """② 안의 시간표 {(번호, 키): 시각 목록}(환승 상대 + 환승 버스)과 오류 문구. 없는 키는 싣지 않는다."""
+    timetables: dict = {}
+    errors: list[str] = []
+    for busno, key, *_legs in (*trunk_entries(direction), *feeder_entries(direction)):
+        try:
+            timetables[(busno, key)] = _bus_times(provider, busno, day, key)
+        except (FileNotFoundError, KeyError) as exc:
+            errors.append(f"{busno} {key} 시간표 없음: {exc}")
+    return timetables, errors
+
+
+def jinmok_bus_statuses(config, today: datetime.date, holiday_set: set[str], profile: dict | None,
+                        day: int, direction: str) -> tuple[BusStatus, ...]:
+    """열차 시간표 없이 ② 안의 버스 상태만 — 관리자 화면용."""
+    timetables, _errors = jinmok_timetables(
+        timetable_provider_for(config, today, holiday_set), day, direction)
+    return bus_statuses(direction, timetables, profile, day)
+
+
+def excluded_text(statuses, state: str) -> str:
+    """``state`` 인 버스의 한국어 나열(CLI·관리자 화면). 일부 편만이면 기점을 함께 적는다. 없으면 ""."""
+    return ", ".join(busno if not keys else f"{busno}({'·'.join(keys)} 출발 편만)"
+                     for busno, keys in excluded_buses(statuses, state))
+
+
 def build_connect_table(config, today: datetime.date, holiday_set: set[str], *,
                         direction: str, dest: str, day: int,
                         transfers: Transfers | None = None,
@@ -107,16 +148,9 @@ def build_connect_table(config, today: datetime.date, holiday_set: set[str], *,
         errors.append(f"513 {origin} 시간표 없음: {exc}")
         bus_times = []
 
-    # ② 5001 + 진목회관 환승 안의 시간표(5001 한 방향 + 환승 버스들). 없는 노선은 그 안에서 빠진다.
-    keys = ([(KTX_5001, KTX_5001_TO_STATION)] + [(b, k) for b, k, _p, _l in KTX_JINMOK_OUT_FEEDERS]
-            if direction == "out" else
-            [(KTX_5001, KTX_5001_FROM_STATION)] + [(b, k) for b, k, _p, _l in KTX_JINMOK_IN_FEEDERS])
-    timetables = {}
-    for busno, key in keys:
-        try:
-            timetables[(busno, key)] = list(provider(busno, day, key))
-        except (FileNotFoundError, KeyError) as exc:
-            errors.append(f"{busno} {key} 시간표 없음: {exc}")
+    # ② 진목회관 환승 안의 시간표. 없는 노선은 그 안에서 빠지고 표의 버스 상태에 남는다.
+    timetables, missing = jinmok_timetables(provider, day, direction)
+    errors += missing
 
     profile = load_profile(default_profile_path(config.data_dir))
     build = build_outbound if direction == "out" else build_inbound
@@ -125,23 +159,45 @@ def build_connect_table(config, today: datetime.date, holiday_set: set[str], *,
     return table, errors, profile
 
 
-def build_via_buses(config, today: datetime.date, holiday_set: set[str], day: int) -> list[dict]:
-    """울산역을 지나면서 진목회관·사연에 서는 다른 버스의 시간표(기점 시각) — 화면 하단 참고 구역용.
+def _via_directions() -> list[tuple[str, str, str]]:
+    """UNIST 정류장에 서는 울산역 경유 방향 [(번호, 방면, 시간표 키)].
 
-    [{busno, loop, legs: [{key, label, times}]}] 를 번호순으로 돌려준다. 파일이 없거나 키가 없는 방향은
-    times=[] 로 두어 화면이 '시간표 없음'을 보이게 한다(빈 결과로 오류를 숨기지 않는다).
+    순환 노선(413·543)은 BIS 방향이 하나뿐이라 운행편(``VIA_STATION_CLASSES``)의 UNIST 여부로 가른다.
+    """
+    out: list[tuple[str, str, str]] = []
+    for busno, label, key, stops in VIA_STATION_ROUTES.values():
+        if busno in VIA_STATION_CLASSES:
+            out += [(busno, toward, k) for _cls, k, toward, unist in VIA_STATION_CLASSES[busno] if unist]
+        elif serves_unist(stops):
+            out.append((busno, label, key))
+    return out
+
+
+def build_via_buses(config, today: datetime.date, holiday_set: set[str], day: int) -> list[dict]:
+    """울산역을 지나는 다른 버스 가운데 UNIST 에 서는 방향의 시간표(기점 시각) — 화면 하단 참고 구역용.
+
+    [{busno, loop, legs: [{key, label, times}]}] 를 번호순으로 돌려준다(label 은 방면). 파일이 없거나 키가 없는
+    방향은 times=[] 로 두어 화면이 '시간표 없음'을 보이게 한다(빈 결과로 오류를 숨기지 않는다).
     시각은 모두 기점(key) 출발 시각이며 UNIST·진목회관·울산역 통과 시각이 아니다.
     """
     provider = timetable_provider_for(config, today, holiday_set)
     by_bus: dict[str, list[dict]] = {}
-    for _rid, (busno, label, key) in VIA_STATION_ROUTES.items():
+    for busno, label, key in _via_directions():
         try:
-            times = list(provider(busno, day, key))
+            times = _bus_times(provider, busno, day, key)
         except (FileNotFoundError, KeyError):
             times = []
         by_bus.setdefault(busno, []).append({"key": key, "label": label, "times": times})
-    return [{"busno": b, "loop": b in VIA_STATION_LOOP_BUSES, "legs": legs}
+    return [{"busno": b, "loop": b in VIA_STATION_CLASSES, "legs": legs}
             for b, legs in sorted(by_bus.items())]
+
+
+def _spread_legs() -> tuple[str, ...]:
+    """분포 표의 구간: ``KTX_LEG_SPREAD_LEGS`` + 환승 상대의 울산역 ↔ 진목회관 구간."""
+    legs = list(KTX_LEG_SPREAD_LEGS)
+    for _busno, outs, ins in JINMOK_TRUNKS:
+        legs += [leg for _key, _origin, leg in ins + outs]
+    return tuple(dict.fromkeys(legs))
 
 
 def leg_spread_rows(profile: dict | None, day: int) -> list[dict]:
@@ -151,7 +207,7 @@ def leg_spread_rows(profile: dict | None, day: int) -> list[dict]:
     표본이 KTX_LEG_SPREAD_MIN_N 미만이면 few=True — 화면은 중앙값과 표본 수만 보인다(#21 표기 규칙).
     """
     rows: list[dict] = []
-    for name in KTX_LEG_SPREAD_LEGS:
+    for name in _spread_legs():
         leg = ((profile or {}).get("legs") or {}).get(name) or {}
         s = ((leg.get("by_day") or {}).get(str(day)) or {}).get("all")
         if not s:

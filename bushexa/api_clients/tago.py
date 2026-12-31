@@ -198,3 +198,21 @@ class TagoClient:
     def fetch_route_stops(self, route_id: str, *, page: int = 1, rows: int = 70) -> list[RouteStop]:
         data = self._get_json(self.route_base_url, self._params(route_id, page, rows))
         return parse_route(data)
+
+    def fetch_all_route_stops(self, route_id: str, *, rows: int = 500) -> list[RouteStop]:
+        """경유 정류장 전체. ``totalCount`` 에 닿을 때까지 다음 페이지를 받는다.
+
+        다 받지 못하면 ``ParseError`` — 잘린 목록을 전체로 여기면 뒤쪽 정류장이 없어진 것처럼 보인다.
+        """
+        stops: dict[tuple[int, str], RouteStop] = {}
+        page = 1
+        while True:
+            data = self._get_json(self.route_base_url, self._params(route_id, page, rows))
+            before = len(stops)
+            stops.update({(s.node_ord, s.node_id): s for s in parse_route(data)})
+            total = int(data["response"]["body"].get("totalCount", 0) or 0)
+            if len(stops) >= total:
+                return list(stops.values())
+            if len(stops) == before:
+                raise ParseError(f"경유 정류장 {total}곳 중 {len(stops)}곳만 받음")
+            page += 1

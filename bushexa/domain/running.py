@@ -10,7 +10,7 @@ from __future__ import annotations
 import datetime
 from dataclasses import dataclass, field
 
-from bushexa.data.constants import TRACKED_ROUTES
+from bushexa.data.constants import RETIRED_STOP_IDS, TRACKED_ROUTES
 
 # ---------------------------------------------------------------------------
 # Data types
@@ -143,26 +143,28 @@ def explain_runs(
     # 차량별 로그 그룹화
     vehicle_logs: dict[str, list] = {}
     for row in rows:
+        # 지난 기록의 옛 정류장 ID 는 새 ID 로 읽는다
+        stop_id = RETIRED_STOP_IDS.get(row.stop_id, row.stop_id)
         # 미등록 stop_id 건너뜀
-        if row.stop_id not in stop_id_set:
+        if stop_id not in stop_id_set:
             entry = dropped.setdefault(
-                row.stop_id, DroppedStop(row.stop_id, getattr(row, "stop_name", None), 0))
+                stop_id, DroppedStop(stop_id, getattr(row, "stop_name", None), 0))
             entry.count += 1
             continue
-        vehicle_logs.setdefault(row.vehicle_no, []).append(row)
+        vehicle_logs.setdefault(row.vehicle_no, []).append((row, stop_id))
     explanation.dropped_stops = sorted(dropped.values(), key=lambda d: -d.count)
 
     runs = explanation.runs
 
     for vehicle_no, logs in vehicle_logs.items():
         # idx(YYYYMMDD_HH:MM:SS) 기준 오름차순 정렬
-        logs.sort(key=lambda r: r.idx)
+        logs.sort(key=lambda r: r[0].idx)
 
         current_run_stops: dict[str, str] = {}
         prev_dt: datetime.datetime | None = None
         prev_idx: str | None = None
 
-        for log in logs:
+        for log, stop_id in logs:
             try:
                 curr_dt = _parse_timelog(log.idx)
             except (ValueError, AttributeError):
@@ -189,14 +191,14 @@ def explain_runs(
 
             # 통과 시각 기록 (HH:MM)
             time_str = curr_dt.strftime("%H:%M")
-            if log.stop_id in current_run_stops:
+            if stop_id in current_run_stops:
                 explanation.overwrites.append(StopOverwrite(
                     vehicle_no=vehicle_no,
-                    stop_id=log.stop_id,
-                    dropped=current_run_stops[log.stop_id],
+                    stop_id=stop_id,
+                    dropped=current_run_stops[stop_id],
                     kept=time_str,
                 ))
-            current_run_stops[log.stop_id] = time_str
+            current_run_stops[stop_id] = time_str
             prev_dt = curr_dt
             prev_idx = log.idx
 

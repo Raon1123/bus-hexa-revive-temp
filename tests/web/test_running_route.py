@@ -244,3 +244,14 @@ def test_running_db_error_message_on_connection_failure(db_app, monkeypatch):
     resp = db_app.test_client().get(f"/running?route_id={_ROUTE_ID}&date={_DATE_STR}")
     assert resp.status_code == 200
     assert "데이터베이스에서 운행 정보를 가져올 수 없습니다." in resp.data.decode("utf-8")
+
+
+def test_station_bus_without_unist_is_hidden_and_rejected(empty_client):
+    """울산역 경유 버스(523 등, 통과 기록을 bus_timelog 에 모으지 않음)와 UNIST 에 서지 않는 5001 은
+    선택 목록에 없고, 직접 요청하면 '유효하지 않은 노선'."""
+    client = empty_client
+    html = client.get("/running").get_data(as_text=True)
+    assert 'value="196000421"' in html and 'value="195000247"' in html
+    for hidden in ("196000434", "196000435", "196900818", "196000716", "196000455", "196000456"):
+        assert f'value="{hidden}"' not in html
+        assert "유효하지 않은 노선" in client.get(f"/running?route_id={hidden}").get_data(as_text=True)

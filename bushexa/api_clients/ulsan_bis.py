@@ -4,8 +4,9 @@
 - ``BusTimetable.xo``      : 노선 시간표 (`<row>`의 time=HHMM, direction=int)
 
 ADR-010: 화면은 이 클라이언트를 직접 호출하지 않고 백업본(bus_arrival_cache)을 읽는다.
-이 클라이언트는 arrival poller(P2)가 사용한다. ADR-013: 네트워크 오류는 로그 후 빈 리스트로
-처리해 호출자 루프가 죽지 않게 한다(빈 결과와 오류 로그를 구분).
+이 클라이언트는 arrival poller(P2)가 사용한다. 도착정보 조회는 두 갈래다: ``fetch_arrivals_strict`` 는
+오류를 예외로 올려 '버스 없음'과 구별하고(poller 가 쓴다), ``fetch_arrivals`` 는 오류를 로그한 뒤 빈
+리스트로 돌려준다(위치 fallback 처럼 실패해도 되는 호출자용, ADR-013).
 """
 from __future__ import annotations
 
@@ -30,12 +31,15 @@ class Arrival:
     present_stop: str
     vehicle_no: str
     arrival_time: int  # 초
+    stops_left: int | None = None   # PREVSTOPCNT — 남은 정류장 수. 0 이면 바로 앞 정류장에 있다
+    route_name: str | None = None   # ROUTENM — 노선 이름
 
 
 @dataclass(frozen=True)
 class TimetableRow:
     time: str  # "HH:MM"
     direction: int
+    route_class: str | None = None  # <CLASS> 원문(운행편 구분). 태그가 없으면 None
 
 
 def _soup(xml: str | bytes) -> BeautifulSoup:
@@ -79,6 +83,8 @@ def parse_arrivals(xml_text: str | bytes) -> list[Arrival]:
         present = row.find("presentstopnm")
         vno = row.find("vehicleno")
         atime = row.find("arrivaltime")
+        if rid is None and vno is None:
+            continue  # 정류장 정보만 든 자리표시 행(도착 버스 없음)
         if rid is None or present is None or vno is None or atime is None:
             logger.warning("arrival row에 필수 태그 누락, 건너뜀")  # silent swallow 금지(ADR-013)
             continue
@@ -87,13 +93,21 @@ def parse_arrivals(xml_text: str | bytes) -> list[Arrival]:
         except ValueError:
             logger.warning("arrivaltime 정수 변환 실패: %r", atime.text)
             arrival_time = -1
+        left = row.find("prevstopcnt")
+        try:
+            stops_left = int(left.text.strip()) if left is not None else None
+        except ValueError:
+            logger.warning("prevstopcnt 정수 변환 실패: %r", left.text)
+            stops_left = None
+        name = row.find("routenm")
         out.append(Arrival(route_id=rid.text.strip(), present_stop=present.text.strip(),
-                           vehicle_no=vno.text.strip(), arrival_time=arrival_time))
+                           vehicle_no=vno.text.strip(), arrival_time=arrival_time, stops_left=stops_left,
+                           route_name=(name.text.strip() or None) if name is not None else None))
     return out
 
 
 def parse_timetable(xml_text: str | bytes) -> list[TimetableRow]:
-    """시간표 XML → TimetableRow 목록. time "HHMM"→"HH:MM", direction은 int."""
+    """시간표 XML → TimetableRow 목록. time "HHMM"→"HH:MM", direction은 int, route_class 는 CLASS 원문."""
     out: list[TimetableRow] = []
     for row in _soup(xml_text).find_all("row"):
         t = row.find("time")
@@ -107,7 +121,10 @@ def parse_timetable(xml_text: str | bytes) -> list[TimetableRow]:
             direction = int(d.text.strip())
         except ValueError as exc:
             raise ParseError(f"direction이 정수가 아님: {d.text!r}") from exc
-        out.append(TimetableRow(time=hhmm, direction=direction))
+        # BIS 필드명 CLASS(html.parser 라 소문자). class 속성이 아니라 이름이 class 인 태그를 찾는다.
+        c = row.find("class")
+        route_class = c.text.strip() if c is not None else None
+        out.append(TimetableRow(time=hhmm, direction=direction, route_class=route_class or None))
     return out
 
 
@@ -128,31 +145,42 @@ class UlsanBisClient:
         self.timetable_url = timetable_url
         # 기본: env BUSHEXA_API_TIMEOUT_SECONDS(=15초) — _http.resolve_api_timeout 참조.
         self.timeout = resolve_api_timeout(timeout)
+        # 울산 서버는 짧은 시간에 새 연결을 20~30개 맺으면 ConnectTimeout 을 낸다(2026-12-31 실측).
+        # 그래서 이 클라이언트의 모든 조회는 연결을 재사용한다.
+        self._session = requests.Session()
+
+    def fetch_arrivals_strict(self, stop_id: str, *, page: int = 1, rows: int = 50) -> list[Arrival]:
+        """도착정보 조회. 빈 리스트는 '도착 버스 없음'일 때만 나온다 — 실패는 예외다.
+
+        네트워크 오류는 ``requests`` 예외, 오류 응답·도착정보 형식이 아닌 본문은 :class:`UlsanBisError`.
+        """
+        params = {"pageNo": page, "numOfRows": rows, "stopid": stop_id}
+        resp = get_with_service_key(self.arrival_url, self.api_key, params, timeout=self.timeout,
+                                    session=self._session)
+        check_response(resp.content, http_status=resp.status_code)
+        soup = _soup(resp.content)
+        if soup.find("tableinfo") is None and soup.find("row") is None:
+            # 빈 본문·HTML 안내 페이지를 '버스 없음'으로 읽으면 통과 판정이 거짓 통과를 만든다.
+            raise UlsanBisError("FORMAT", "도착정보 형식이 아닌 응답")
+        return parse_arrivals(resp.content)  # bytes: XML 선언으로 인코딩 검출(charset 헤더 무관)
 
     def fetch_arrivals(self, stop_id: str, *, page: int = 1, rows: int = 50) -> list[Arrival]:
-        params = {"pageNo": page, "numOfRows": rows, "stopid": stop_id}
+        """:meth:`fetch_arrivals_strict` 의 비예외 판: 실패하면 로그를 남기고 빈 리스트."""
         try:
-            resp = get_with_service_key(self.arrival_url, self.api_key, params,
-                                        timeout=self.timeout)
+            return self.fetch_arrivals_strict(stop_id, page=page, rows=rows)
         except requests.exceptions.RequestException as exc:
-            # ADR-013(의도된 비대칭): tago는 오류를 raise하지만, 도착정보 poller는 5~10초마다
-            # 도는 루프이므로 일시적 네트워크 오류를 로그만 남기고 빈 결과로 흘려보내 '계속 돈다'.
             logger.error("울산 도착정보 호출 실패 stop_id=%s: %s", stop_id, exc)
             return []
-        try:
-            check_response(resp.content, http_status=resp.status_code)
         except UlsanBisError as exc:
-            # 같은 비대칭: 오류 본문도 빈 결과로 강등하되, 침묵하지 않고 로그(ADR-013).
             logger.error("울산 도착정보 오류 응답 stop_id=%s: %s", stop_id, exc)
             return []
-        return parse_arrivals(resp.content)  # bytes: XML 선언으로 인코딩 검출(charset 헤더 무관)
 
     def fetch_timetable(self, route_no, day_of_week: int, *, page: int = 1,
                         rows: int = 50) -> list[TimetableRow]:
         params = {"pageNo": page, "numOfRows": rows,
                   "routeNo": route_no, "dayOfWeek": day_of_week}
         resp = get_with_service_key(self.timetable_url, self.api_key, params,
-                                    timeout=self.timeout)
+                                    timeout=self.timeout, session=self._session)
         check_response(resp.content, http_status=resp.status_code)  # 오류 본문≠빈 시간표
         return parse_timetable(resp.content)
 
@@ -163,6 +191,6 @@ class UlsanBisClient:
         params = {"pageNo": page, "numOfRows": rows,
                   "routeNo": route_no, "dayOfWeek": day_of_week}
         resp = get_with_service_key(self.timetable_url, self.api_key, params,
-                                    timeout=self.timeout)
+                                    timeout=self.timeout, session=self._session)
         check_response(resp.content, http_status=resp.status_code)  # 오류 본문≠빈 시간표
         return parse_timetable_page(resp.content)

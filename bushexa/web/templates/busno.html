@@ -5,6 +5,9 @@
 {% block content %}
 <h2>버스번호별 시간표</h2>
 <p class="current-time">현재 시각: {{ timetable.current_time }} ({{ timetable.weekday_str }})</p>
+{% if vacation_shown %}
+<p class="vacation-notice">{{ t('timetable.vacation_notice') }}</p>
+{% endif %}
 
 {% if timetable.warning %}
 <div class="warning-banner">

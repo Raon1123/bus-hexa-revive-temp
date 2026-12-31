@@ -29,7 +29,10 @@ def resolve_api_timeout(explicit=None) -> float:
 
 
 def get_with_service_key(url: str, api_key: str, params: dict, *,
-                         timeout: float) -> requests.Response:
-    """serviceKey를 안전하게(1회 인코딩) 실어 GET. 네트워크 예외는 그대로 전파."""
+                         timeout: float, session: requests.Session | None = None) -> requests.Response:
+    """serviceKey를 안전하게(1회 인코딩) 실어 GET. 네트워크 예외는 그대로 전파.
+
+    ``session`` 을 주면 그 연결을 재사용한다. 없으면 호출마다 새로 연결한다.
+    """
     merged = {"serviceKey": unquote(api_key), **params}
-    return requests.get(url, params=merged, timeout=timeout)
+    return (session or requests).get(url, params=merged, timeout=timeout)

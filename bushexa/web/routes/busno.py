@@ -11,7 +11,7 @@ from __future__ import annotations
 from flask import Blueprint, current_app, g, render_template, request
 
 from bushexa.domain.busno import get_busno_page_data
-from bushexa.services.board_support import timetable_provider_for
+from bushexa.services.board_support import regular_timetable_provider, timetable_provider_for
 from bushexa.services.holiday_service import read_effective_holidays
 from bushexa.time_utils import KSTClock
 
@@ -43,12 +43,11 @@ def busno_page() -> str:
 
     # 특별 시간표: 오늘에 배정된 에디션이 있으면 day 미지정 시 해당 에디션 provider 사용.
     # 리뷰 E6: 기존 복제 래퍼를 board_support.timetable_provider_for로 단일화.
-    # day가 명시적으로 지정되면 특별편을 적용하지 않는다(기존 동작 유지).
+    # day가 명시적으로 지정되면 특별편을 적용하지 않고, 방학 여부만 오늘 날짜로 정한다.
     if day is None:
         timetable_provider = timetable_provider_for(config, today, holiday_set)
     else:
-        from bushexa.data.timetable import get_timetable
-        timetable_provider = get_timetable
+        timetable_provider = regular_timetable_provider(config, today)
 
     timetable = get_busno_page_data(
         bus=bus,
@@ -60,4 +59,5 @@ def busno_page() -> str:
     )
     # 공지 노선 필터: 쿼리값이 아니라 실제로 보여 주는 노선(폴백 반영) 기준.
     g.notice_routes = [timetable.selected_bus] if timetable.selected_bus else None
-    return render_template("busno.html", timetable=timetable)
+    return render_template("busno.html", timetable=timetable,
+                           vacation_shown=bool(getattr(timetable_provider, "vacation_hits", None)))

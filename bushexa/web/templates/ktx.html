@@ -13,6 +13,24 @@
 
 {% macro dash(v) %}{{ '–' if v is none else v }}{% endmacro %}
 
+{# 시간표 키(기점·방면의 지명) 표기 #}
+{% macro place(name) %}{{ t('ktx.origin.' ~ name) }}{% endmacro %}
+
+{# 방면 라벨: "X 방면" / "순환" #}
+{% macro toward(label) -%}
+{% if label.endswith(' 방면') %}{{ t('dir.towards', stop=place(label[:-3])) }}{% else %}{{ t('ktx.via.loop') }}{% endif %}
+{%- endmacro %}
+
+{# 계산에서 빠진 버스 [(번호, 일부 편의 기점들)] #}
+{% macro bus_list(items) -%}
+{% for no, keys in items %}{% if keys %}{% set names = [] %}{% for k in keys %}{% set _ = names.append(place(k)) %}{% endfor %}{{ t('ktx.excluded.partial', busno=no, places=names | join(' · ')) }}{% else %}{{ no }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}
+{%- endmacro %}
+
+{# ② 안의 버스 시각 칸: 시각 + 버스 번호 #}
+{% macro bus_cell(time, no, cls='', tight=false) -%}
+<td{% if cls or tight %} class="{{ cls }}{% if tight %} is-tight{% endif %}"{% endif %}{% if tight %} title="{{ t('ktx.tight') }}"{% endif %}>{% if time %}{{ time }}<small class="ktx-busno">{{ no }}</small>{% if tight %}<span class="ktx-tight-mark">!</span>{% endif %}{% else %}–{% endif %}</td>
+{%- endmacro %}
+
 {# 환승 여유·대기 칸: 빠듯이면 주황 + ! #}
 {% macro min_cell(v, tight) -%}
 <td{% if tight %} class="is-tight" title="{{ t('ktx.tight') }}"{% endif %}>{{ dash(v) }}{% if tight %}<span class="ktx-tight-mark">!</span>{% endif %}</td>
@@ -91,11 +109,11 @@
         <tr class="ktx-bus-row"><th scope="row">{{ t('ktx.row.station_bus_arr') }}</th>{% for r in rows %}<td>{{ dash(r.station_at) }}</td>{% endfor %}</tr>
         <tr class="ktx-transfer"><th scope="row">{{ t('ktx.row.margin') }}</th>{% for r in rows %}{{ min_cell(r.margin_min, r.tight) }}{% endfor %}</tr>
         {% if table.alt_state == 'ok' %}
-        {{ opt_head(t('ktx.opt.5001'), n, t('ktx.opt.proxied') if table.alt_proxied else '') }}
-        <tr class="ktx-bus-row ktx-board"><th scope="row">{{ t('ktx.row.a_unist_dep') }}</th>{% for r in rows %}{% set a = r.alt %}<td{% if r.best == '5001' %} class="ktx-best"{% endif %}>{% if a %}{{ a.unist_dep }}<small class="ktx-busno">{{ a.feeder_no }}</small>{% else %}–{% endif %}</td>{% endfor %}</tr>
-        <tr class="ktx-bus-row"><th scope="row">{{ t('ktx.row.a_jinmok_arr') }}</th>{% for r in rows %}<td>{{ r.alt.jinmok_arr if r.alt else '–' }}</td>{% endfor %}</tr>
-        <tr class="ktx-bus-row"><th scope="row">{{ t('ktx.row.a_5001_jinmok') }}</th>{% for r in rows %}<td>{{ r.alt.bus_dep if r.alt else '–' }}</td>{% endfor %}</tr>
-        <tr class="ktx-bus-row"><th scope="row">{{ t('ktx.row.a_5001_station') }}</th>{% for r in rows %}<td>{{ r.alt.station_at if r.alt else '–' }}</td>{% endfor %}</tr>
+        {{ opt_head(t('ktx.opt.transfer'), n, t('ktx.opt.proxied') if table.alt_proxied else '') }}
+        <tr class="ktx-bus-row ktx-board"><th scope="row">{{ t('ktx.row.a_unist_dep') }}</th>{% for r in rows %}{% set a = r.alt %}{{ bus_cell(a.unist_dep if a else none, a.feeder_no if a else none, 'ktx-best' if r.best == 'transfer' else '') }}{% endfor %}</tr>
+        <tr class="ktx-bus-row ktx-hub ktx-hub-in"><th scope="row">{{ t('ktx.row.a_jinmok_arr') }}</th>{% for r in rows %}{% set a = r.alt %}{{ bus_cell(a.jinmok_arr if a else none, a.feeder_no if a else none) }}{% endfor %}</tr>
+        <tr class="ktx-bus-row ktx-hub ktx-hub-out"><th scope="row">{{ t('ktx.row.a_jinmok_dep') }}</th>{% for r in rows %}{% set a = r.alt %}{{ bus_cell(a.bus_dep if a else none, a.trunk_no if a else none) }}{% endfor %}</tr>
+        <tr class="ktx-bus-row"><th scope="row">{{ t('ktx.row.a_station_arr') }}</th>{% for r in rows %}{% set a = r.alt %}{{ bus_cell(a.station_at if a else none, a.trunk_no if a else none) }}{% endfor %}</tr>
         <tr class="ktx-transfer"><th scope="row">{{ t('ktx.row.margin') }}</th>{% for r in rows %}{{ min_cell(r.alt.margin_min if r.alt else none, r.alt and r.alt.tight) }}{% endfor %}</tr>
         {% endif %}
         <tr class="ktx-train-row ktx-first"><th scope="row">{{ t('ktx.row.ulsan_dep') }}</th>{% for r in rows %}<td>{{ r.train_dep }}</td>{% endfor %}</tr>
@@ -111,12 +129,12 @@
         <tr class="ktx-bus-row"><th scope="row">{{ t('ktx.row.unist_arr') }}</th>{% for r in rows %}<td{% if r.best == '513' %} class="ktx-best"{% endif %}>{{ dash(r.unist_at) }}</td>{% endfor %}</tr>
         <tr class="ktx-bus-row ktx-dim"><th scope="row">{{ t('ktx.row.samnam') }}</th>{% for r in rows %}<td>{{ dash(r.origin_dep) }}</td>{% endfor %}</tr>
         {% if table.alt_state == 'ok' %}
-        {{ opt_head(t('ktx.opt.5001'), n, t('ktx.opt.proxied') if table.alt_proxied else '') }}
+        {{ opt_head(t('ktx.opt.transfer'), n, t('ktx.opt.proxied') if table.alt_proxied else '') }}
         <tr class="ktx-transfer"><th scope="row">{{ t('ktx.row.wait') }}</th>{% for r in rows %}{{ min_cell(r.alt.wait_min if r.alt else none, false) }}{% endfor %}</tr>
-        <tr class="ktx-bus-row ktx-board"><th scope="row">{{ t('ktx.row.a_5001_station_dep') }}</th>{% for r in rows %}<td>{{ r.alt.bus_dep if r.alt else '–' }}</td>{% endfor %}</tr>
-        <tr class="ktx-bus-row"><th scope="row">{{ t('ktx.row.a_jinmok_arr') }}</th>{% for r in rows %}<td>{{ r.alt.jinmok_arr if r.alt else '–' }}</td>{% endfor %}</tr>
-        <tr class="ktx-bus-row"><th scope="row">{{ t('ktx.row.a_feeder') }}</th>{% for r in rows %}{% set a = r.alt %}<td{% if a and a.tight %} class="is-tight" title="{{ t('ktx.tight') }}"{% endif %}>{% if a %}{{ a.feeder_dep }}<small class="ktx-busno">{{ a.feeder_no }}</small>{% if a.tight %}<span class="ktx-tight-mark">!</span>{% endif %}{% else %}–{% endif %}</td>{% endfor %}</tr>
-        <tr class="ktx-bus-row"><th scope="row">{{ t('ktx.row.unist_arr') }}</th>{% for r in rows %}<td{% if r.best == '5001' %} class="ktx-best"{% endif %}>{{ r.alt.unist_at if r.alt else '–' }}</td>{% endfor %}</tr>
+        <tr class="ktx-bus-row ktx-board"><th scope="row">{{ t('ktx.row.a_station_dep') }}</th>{% for r in rows %}{% set a = r.alt %}{{ bus_cell(a.bus_dep if a else none, a.trunk_no if a else none) }}{% endfor %}</tr>
+        <tr class="ktx-bus-row ktx-hub ktx-hub-in"><th scope="row">{{ t('ktx.row.a_jinmok_arr') }}</th>{% for r in rows %}{% set a = r.alt %}{{ bus_cell(a.jinmok_arr if a else none, a.trunk_no if a else none) }}{% endfor %}</tr>
+        <tr class="ktx-bus-row ktx-hub ktx-hub-out"><th scope="row">{{ t('ktx.row.a_jinmok_dep') }}</th>{% for r in rows %}{% set a = r.alt %}{{ bus_cell(a.feeder_dep if a else none, a.feeder_no if a else none, '', a and a.tight) }}{% endfor %}</tr>
+        <tr class="ktx-bus-row"><th scope="row">{{ t('ktx.row.unist_arr') }}</th>{% for r in rows %}{% set a = r.alt %}{{ bus_cell(a.unist_at if a else none, a.feeder_no if a else none, 'ktx-best' if r.best == 'transfer' else '') }}{% endfor %}</tr>
         {% endif %}
         {% endif %}
         </tbody>
@@ -124,10 +142,14 @@
     </div>
     {% endfor %}
     <p class="busan-note ktx-legend"><b>{{ t('ktx.legend.bold') }}</b> · {{ t('ktx.legend.est') }} · <span class="ktx-tight-mark">!</span> {{ t('ktx.tight.' ~ table.direction, transfer=table.transfer_min) }}</p>
-    {% if table.alt_state == 'ok' %}<p class="busan-note">{{ t('ktx.legend.best.' ~ table.direction) }} · {{ t('ktx.legend.5001') }}</p>{% endif %}
+    {% if table.alt_state == 'ok' %}<p class="busan-note">{{ t('ktx.legend.best.' ~ table.direction) }} · {{ t('ktx.legend.transfer') }}</p>{% endif %}
     {% if table.stations %}<p class="busan-note">{{ t('ktx.legend.via') }}{% if table.stops_unknown %} {{ t('ktx.stops_unknown', n=table.stops_unknown) }}{% endif %}</p>{% endif %}
     {% endif %}
     {% if table.skipped %}<p class="busan-note">{{ t('ktx.skipped.' ~ table.direction, n=table.skipped) }}</p>{% endif %}
+    {% if table.profile_state == 'ok' %}
+    {% if excluded.no_profile %}<p class="busan-note ktx-excluded">{{ t('ktx.excluded.no_profile', buses=bus_list(excluded.no_profile)) }}</p>{% endif %}
+    {% if excluded.no_timetable %}<p class="busan-note ktx-excluded">{{ t('ktx.excluded.no_timetable', buses=bus_list(excluded.no_timetable)) }}</p>{% endif %}
+    {% endif %}
 </section>
 
 {% if spread %}
@@ -154,9 +176,9 @@
     <p class="busan-note">{{ t('ktx.via.intro') }}</p>
     {% for b in via_buses %}
     <details>
-        <summary>{{ b.busno }}{% if b.loop %} · {{ t('ktx.via.loop') }}{% endif %}</summary>
+        <summary>{{ b.busno }}{% for leg in b.legs %}{{ ' · ' if loop.first else ' / ' }}{{ toward(leg.label) }}{% endfor %}</summary>
         {% for leg in b.legs %}
-        <p class="ktx-via-head">{{ t('ktx.via.origin', place=leg.key|stop, label=(t('ktx.via.loop') if b.loop else leg.label)) }} ({{ leg.times|length }})</p>
+        <p class="ktx-via-head">{{ t('ktx.via.origin', place=place(leg.key), label=toward(leg.label)) }} ({{ leg.times|length }})</p>
         {% if leg.times %}<div class="ktx-via-times">{% for tm in leg.times %}<span>{{ tm }}</span>{% endfor %}</div>
         {% else %}<p class="busan-note">{{ t('ktx.via.none') }}</p>{% endif %}
         {% endfor %}

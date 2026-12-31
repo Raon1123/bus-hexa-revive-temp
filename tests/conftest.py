@@ -82,6 +82,7 @@ def no_network(monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setattr(requests, "get", _raise)
     monkeypatch.setattr(requests, "post", _raise)
+    monkeypatch.setattr(requests.Session, "request", _raise)   # 연결 재사용 경로도 막는다
     return None
 
 
