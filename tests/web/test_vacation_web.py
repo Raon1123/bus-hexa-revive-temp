@@ -16,6 +16,11 @@ _CSRF = "test-csrf-token"
 NOTICE = '<p class="vacation-notice">'
 
 
+class _NoHolidays:
+    def fetch(self, year, month):
+        return []
+
+
 def _table(time):
     return {day: {"UNIST": [time], "덕하": [time], "삼남": [time], "명촌": [time]} for day in ("0", "1", "2")}
 
@@ -111,9 +116,10 @@ def test_admin_period_form_requires_login_and_csrf(env):
     assert _store(config).load() == []
 
 
-def test_admin_preview_uses_vacation_table_for_the_date(env):
+def test_admin_preview_uses_vacation_table_for_the_date(env, no_network):
     """관리자의 날짜 미리보기도 그 날짜가 방학이면 방학 표를 보인다."""
     app, config = env
+    app.config["_HOLIDAY_CLIENT"] = _NoHolidays()     # 미리보기는 공휴일 API 를 부르므로 대역을 넣는다
     _store(config).add("2026-07-01", "2026-07-31")
     client = _authed(app)
     assert "08:44" in client.get("/admin/special/preview?date=20260701").get_data(as_text=True)
