@@ -42,6 +42,9 @@ EVENTS: dict[str, tuple[str, str]] = {
     "list_link": ("B 목록", "목록에서 링크 이동"),
 }
 
+# (노출 이벤트, 다른 쪽으로 떠난 이벤트, 이름) — 관리자 표의 방식별 전환율
+ARMS = (("view_a", "switch_to_b", "A 지도"), ("view_b", "switch_to_a", "B 목록"))
+
 VARIANTS = ("a", "b")
 # 브라우저(sendBeacon)가 보낼 수 있는 이벤트. 노출(view_*)은 서버만 센다.
 CLIENT_EVENTS = frozenset(EVENTS) - {"view_a", "view_b"}
@@ -208,12 +211,12 @@ _UPSERT = ("INSERT INTO route_map_ab_counter(day, event, n) VALUES(?, ?, 1) "
            "ON CONFLICT(day, event) DO UPDATE SET n = n + 1")
 
 
-def record(db_path, event: str, today: date) -> None:
-    """이벤트 1회를 센다. 알 수 없는 이벤트는 ValueError.
+def record(db_path, event: str, today: date, *, events=EVENTS) -> None:
+    """이벤트 1회를 센다. ``events`` 밖의 이벤트는 ValueError(다른 A/B 테스트는 자기 목록을 넘긴다).
 
     테이블이 없으면(안전망) 테이블만 만들고 다시 시도한다. 이력 이관은 기동·요약 때 한다.
     """
-    if event not in EVENTS:
+    if event not in events:
         raise ValueError(f"unknown event: {event}")
     day = today.isoformat()
     conn = _connect(db_path)
@@ -226,8 +229,8 @@ def record(db_path, event: str, today: date) -> None:
         conn.execute(_UPSERT, (day, event))
 
 
-def _load(db_path, legacy_json, today: date) -> dict:
-    """보존 기간 안의 행만 읽는다. 이관이 실패하면 로그만 남기고(완료 표시 없음) 테이블 값을 읽는다."""
+def _load(db_path, legacy_json, today: date, events) -> dict:
+    """보존 기간 안의 ``events`` 행만 읽는다(같은 표를 쓰는 다른 A/B 테스트의 행은 뺀다). 이관이 실패하면 로그만 남기고(완료 표시 없음) 테이블 값을 읽는다."""
     conn = _connect(db_path)
     try:
         ensure_counter_store(conn, legacy_json)
@@ -238,23 +241,26 @@ def _load(db_path, legacy_json, today: date) -> dict:
                         (_cutoff(today),)).fetchall()
     data: dict = {}
     for day, ev, n in rows:
+        if ev not in events:
+            continue
         data.setdefault(day, {})[ev] = int(n)
     return data
 
 
-def summary(db_path, today: date, days: int = 7, legacy_json=None) -> dict:
+def summary(db_path, today: date, days: int = 7, legacy_json=None, *,
+            events=EVENTS, arms=ARMS) -> dict:
     """관리자 화면용 요약: 이벤트별 (최근 days일, 전체) 합계, 방식별 노출·전환·전환율."""
-    data = _load(db_path, legacy_json, today)
+    data = _load(db_path, legacy_json, today, events)
     since = (today - timedelta(days=days - 1)).isoformat()
     rows = []
-    for ev, (variant, desc) in EVENTS.items():
+    for ev, (variant, desc) in events.items():
         total = sum(int(v.get(ev, 0)) for v in data.values() if isinstance(v, dict))
         recent = sum(int(v.get(ev, 0)) for d, v in data.items()
                      if d >= since and isinstance(v, dict))
         rows.append({"event": ev, "variant": variant, "desc": desc,
                      "recent": recent, "total": total})
     daily = [
-        {"day": d, **{ev: int(data[d].get(ev, 0)) for ev in EVENTS}}
+        {"day": d, **{ev: int(data[d].get(ev, 0)) for ev in events}}
         for d in sorted(data, reverse=True)[:days] if isinstance(data[d], dict)
     ]
     by = {r["event"]: r for r in rows}
@@ -271,5 +277,5 @@ def summary(db_path, today: date, days: int = 7, legacy_json=None) -> dict:
         "days": days,
         "rows": rows,
         "daily": daily,
-        "arms": [arm("view_a", "switch_to_b", "A 지도"), arm("view_b", "switch_to_a", "B 목록")],
+        "arms": [arm(*a) for a in arms],
     }

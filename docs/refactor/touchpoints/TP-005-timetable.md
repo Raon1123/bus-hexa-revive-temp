@@ -6,13 +6,15 @@ surface: web
 location: "GET /timetable?day="
 related_feature: F08
 auditor_status: pending
-last_updated: 2026-06-02
+last_updated: 2026-12-31
 implemented_by: P4/W7 (Executor, 2026-06-02)
 ---
 
 # TP-005 — 전체 시간표를 요일별로 전환하여 확인한다
 
 > 전사 출처: F08 §4.2 + P4/W7 상세. 새 UX 발명 없음.
+
+> **2026-12-31 개편:** 화면 구성·보기 방식(시간순/노선별 A/B)·자동 갱신은 `docs/guide/ui-design.md` §6.1 이 현재 명세다. 아래 §2~§8 은 처음 구현의 기록이며, `?day` 의 뜻과 범위 보정, 인라인 색 금지(AC-1·AC-2)는 그대로다.
 
 ## 1. 맥락
 

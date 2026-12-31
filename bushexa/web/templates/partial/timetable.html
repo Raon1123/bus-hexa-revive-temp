@@ -1,0 +1,159 @@
+{# 전체 시간표 본문. /timetable 과 60초 갱신(/partial/timetable)이 함께 쓴다.
+   variant a = 시간순(분 아래 노선 번호), b = 노선별 열. 색은 .route-N(글자)·.bus-N(색 표식) 클래스만 쓴다. #}
+
+{% macro toward(name) %}{{ t('dir.towards', stop=name | stop) }}{% endmacro %}
+{% macro via_names(names) %}{% for n in names %}{{ n | stop }}{% if not loop.last %} · {% endif %}{% endfor %}{% endmacro %}
+{% macro mark(state) %}{% if state %} is-{{ state }}{% endif %}{% endmacro %}
+{% macro next_label(state) %}{% if state == 'next' %}<span class="tt-sr">{{ t('timetable.next_bus') }}</span>{% endif %}{% endmacro %}
+
+<p class="current-time">
+    {%- if snapshot.is_today -%}
+    {{ t('timetable.status.today', day=t('ktx.day.' ~ snapshot.selected_day), time=snapshot.current_time) }}
+    {%- else -%}
+    {{ t('timetable.status.day', day=t('ktx.day.' ~ snapshot.selected_day)) }}
+    {%- endif -%}
+</p>
+{% if vacation_shown %}
+<p class="vacation-notice">{{ t('timetable.vacation_notice') }}</p>
+{% endif %}
+
+{% if snapshot.is_empty and not snapshot.via_routes %}
+<p class="empty-state">{{ t('timetable.empty') }}</p>
+{% endif %}
+
+{% if snapshot.is_today and not snapshot.is_empty %}
+<h3>{{ t('timetable.upcoming') }}</h3>
+{% if snapshot.upcoming %}
+<ol class="tt-upcoming">
+    {% for u in snapshot.upcoming %}
+    <li class="route-{{ u.busno }}">
+        <b class="tt-time">{{ u.time }}</b>
+        <span class="tt-no">{{ u.busno }}</span>
+        <span class="tt-dest">{{ toward(snapshot.route_info[u.busno].dest) }}</span>
+        <span class="tt-left">{% if u.minutes %}{{ t('timetable.in_min', n=u.minutes) }}{% else %}{{ t('timetable.now_leaving') }}{% endif %}</span>
+    </li>
+    {% endfor %}
+</ol>
+{% else %}
+<p class="empty-state">{{ t('timetable.all_done') }}</p>
+{% endif %}
+{% endif %}
+
+{% if not snapshot.is_empty %}
+<h3>{{ t('timetable.by_hour') }}</h3>
+
+{% macro hour_cell(row) -%}
+<th scope="row" class="hour-cell">{{ row.hour }}{% if row.state == 'now' %}<small>{{ t('timetable.now') }}</small>{% endif %}</th>
+{%- endmacro %}
+
+{% macro fold_row(cols) %}
+{% if snapshot.past_hours %}
+        <tr class="tt-fold-row"><td colspan="{{ cols }}"><label for="tt-fold">
+            <span class="tt-when-closed">{{ t('timetable.fold.open', first=snapshot.past_hours[0], last=snapshot.past_hours[1]) }}</span>
+            <span class="tt-when-open">{{ t('timetable.fold.close') }}</span>
+        </label></td></tr>
+{% endif %}
+{% endmacro %}
+
+{% macro row_class(row) %}timetable-row{% if row.state == 'now' %} is-now{% elif row.state == 'past' and snapshot.past_hours %} is-past-hour{% endif %}{% endmacro %}
+
+{% if variant == 'b' %}
+<table class="timetable-grid tt-cols">
+    <thead>
+        <tr>
+            <th scope="col" class="hour-col">{{ t('timetable.hour') }}</th>
+            {% for no in snapshot.bus_legend %}
+            {% set r = snapshot.route_info.get(no) %}
+            <th scope="col" class="route-{{ no }}">
+                <span class="tt-band bus-{{ no }}" aria-hidden="true"></span>
+                <b class="tt-no">{{ no }}</b>
+                {% if r %}
+                <span class="tt-dest">{{ toward(r.dest) }}</span>
+                {% if r.via %}<span class="tt-via">{{ via_names(r.via) }}</span>{% endif %}
+                {% if r.ended %}<span class="tt-ended">{{ t('timetable.ended') }}</span>{% endif %}
+                {% endif %}
+            </th>
+            {% endfor %}
+        </tr>
+    </thead>
+    <tbody>
+        {{ fold_row(snapshot.bus_legend | length + 1) }}
+        {% for row in snapshot.timetable_rows %}
+        <tr class="{{ row_class(row) }}">
+            {{ hour_cell(row) }}
+            {% for no in snapshot.bus_legend %}
+            <td class="route-{{ no }}">
+                {%- for dep in row.departures if dep.busno == no %}
+                <span class="tt-dep{{ mark(dep.state) }}">{{ next_label(dep.state) }}{{ dep.minute }}</span>
+                {%- else %}<span class="tt-none" aria-hidden="true">·</span>
+                {%- endfor %}
+            </td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<ul class="tt-legend">
+    {% for no in snapshot.bus_legend %}
+    {% set r = snapshot.route_info.get(no) %}
+    <li class="route-{{ no }}"><span class="tt-swatch bus-{{ no }}" aria-hidden="true"></span><b class="tt-no">{{ no }}</b>
+        {% if r %}<span class="tt-dest">{{ toward(r.dest) }}</span>
+        {% if r.via %}<span class="tt-via">{{ via_names(r.via) }}</span>{% endif %}
+        {% if r.ended %}<span class="tt-ended">{{ t('timetable.ended') }}</span>{% endif %}{% endif %}</li>
+    {% endfor %}
+</ul>
+<table class="timetable-grid tt-rail">
+    <thead>
+        <tr>
+            <th scope="col" class="hour-col">{{ t('timetable.hour') }}</th>
+            <th scope="col">{{ t('timetable.minutes') }}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {{ fold_row(2) }}
+        {% for row in snapshot.timetable_rows %}
+        <tr class="{{ row_class(row) }}">
+            {{ hour_cell(row) }}
+            <td>
+                {%- for dep in row.departures %}
+                <span class="tt-dep route-{{ dep.busno }}{{ mark(dep.state) }}">{{ next_label(dep.state) }}<b>{{ dep.minute }}</b> <small>{{ dep.busno }}</small></span>
+                {%- endfor %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+{% if snapshot.is_today %}
+<p class="tt-note">{{ t('timetable.key') }}</p>
+{% endif %}
+{% endif %}
+
+{% if snapshot.via_routes %}
+<h3>{{ t('timetable.via.title') }}</h3>
+<p class="tt-note">{{ t('timetable.via.note') }}</p>
+<div class="tt-via-cards">
+    {% for v in snapshot.via_routes %}
+    <section class="tt-via-card route-{{ v.busno }}">
+        <h4><span class="tt-swatch bus-{{ v.busno }}" aria-hidden="true"></span><b class="tt-no">{{ v.busno }}</b> {{ toward(v.dest) }}
+            {% if v.via %}<span class="tt-via">{{ via_names(v.via) }}</span>{% endif %}</h4>
+        {% if snapshot.is_today and v.ride_min is not none %}
+        {% if v.passes %}
+        <p class="tt-pass-title">{{ t('timetable.via.passes') }}</p>
+        <ul class="tt-passes">
+            {% for p in v.passes %}
+            <li><b>{{ p.at }}</b> <small>{{ t('timetable.via.departs', stop=v.origin | stop, time=p.departs) }}</small></li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p>{{ t('timetable.via.done') }}</p>
+        {% endif %}
+        {% endif %}
+        <p class="tt-origin">{{ t('timetable.via.origin', stop=v.origin | stop) }}
+            {%- if v.ride_min is not none %} <span class="tt-via">{{ t('timetable.via.ride', n=v.ride_min) }}</span>{% endif %}</p>
+        <p class="tt-times">{% for time, past in v.times %}<span{% if past %} class="is-past"{% endif %}>{{ time }}</span> {% endfor %}</p>
+    </section>
+    {% endfor %}
+</div>
+{% endif %}

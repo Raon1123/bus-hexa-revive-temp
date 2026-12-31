@@ -65,17 +65,14 @@
     {% endif %}
 </section>
 
-<!-- /info 노선도 A/B 테스트 (services/route_map_ab) -->
-<section id="route-map-ab">
-    <h2>노선도 A/B 테스트</h2>
-    <p>첫 방문에 A(지도)·B(노선별 목록) 중 하나를 무작위로 보여 주고 쿠키로 유지합니다.
-       노출은 화면을 보여 준 횟수, 전환은 그 화면에서 다른 쪽으로 넘어간 횟수입니다. 전환율이 높을수록 그 화면을 떠난 사람이 많습니다.</p>
+{# A/B 테스트 표 하나. ab = services/route_map_ab.summary 형식 #}
+{% macro ab_tables(ab) %}
     <table>
         <thead><tr><th>방식</th>
-            <th>노출 (최근 {{ route_map_ab.days }}일)</th><th>전환</th><th>전환율</th>
+            <th>노출 (최근 {{ ab.days }}일)</th><th>전환</th><th>전환율</th>
             <th>노출 (전체)</th><th>전환</th><th>전환율</th></tr></thead>
         <tbody>
-        {% for a in route_map_ab.arms %}
+        {% for a in ab.arms %}
             <tr><td>{{ a.name }}</td>
             {% for span in (a.recent, a.total) %}
                 <td class="num">{{ span.views }}</td><td class="num">{{ span.switches }}</td>
@@ -87,48 +84,30 @@
     <details>
         <summary>이벤트별 합계</summary>
         <table>
-            <thead><tr><th>방식</th><th>이벤트</th><th>최근 {{ route_map_ab.days }}일</th><th>전체</th></tr></thead>
+            <thead><tr><th>방식</th><th>이벤트</th><th>최근 {{ ab.days }}일</th><th>전체</th></tr></thead>
             <tbody>
-            {% for r in route_map_ab.rows %}
+            {% for r in ab.rows %}
                 <tr><td>{{ r.variant }}</td><td>{{ r.desc }} <code>{{ r.event }}</code></td>
                     <td class="num">{{ r.recent }}</td><td class="num">{{ r.total }}</td></tr>
             {% endfor %}
             </tbody>
         </table>
     </details>
+{% endmacro %}
+
+<!-- /info 노선도 A/B 테스트 (services/route_map_ab) -->
+<section id="route-map-ab">
+    <h2>노선도 A/B 테스트</h2>
+    <p>첫 방문에 A(지도)·B(노선별 목록) 중 하나를 무작위로 보여 주고 쿠키로 유지합니다.
+       노출은 화면을 보여 준 횟수, 전환은 그 화면에서 다른 쪽으로 넘어간 횟수입니다. 전환율이 높을수록 그 화면을 떠난 사람이 많습니다.</p>
+    {{ ab_tables(route_map_ab) }}
 </section>
-{% endblock %}
 
-{% block extra_scripts %}
-<script>
-    (function() {
-        var card = document.getElementById('govtrack-card');
-        var content = document.getElementById('govtrack-status-content');
-        var es = new EventSource("{{ url_for('admin.govtrack_status_stream') }}");
-
-        es.addEventListener('status', function(e) {
-            var data = JSON.parse(e.data);
-            var failures = data.consecutive_failures;
-            var isWarning = failures > 0;
-
-            card.className = isWarning ? 'warning' : '';
-
-            var html = '';
-            if (!data.last_success_at) {
-                html = '<p class="govtrack-fail">데이터 없음 — 데몬이 아직 실행되지 않았습니다.</p>';
-            } else {
-                html += '<p>마지막 성공: <strong>' + data.last_success_at + '</strong></p>';
-                html += '<p>연속 실패: <strong class="' + (isWarning ? 'govtrack-fail' : 'govtrack-ok') + '">' + failures + '</strong></p>';
-                if (isWarning) {
-                    html += '<p class="govtrack-fail">&#9888; 데몬 미동작 감지 — 연속 실패 중입니다.</p>';
-                }
-            }
-            content.innerHTML = html;
-        });
-
-        es.onerror = function() {
-            content.innerHTML = '<p class="govtrack-fail">SSE 연결 오류. 재연결 중...</p>';
-        };
-    })();
-</script>
+<!-- /timetable 보기 방식 A/B 테스트 (services/timetable_ab) -->
+<section id="timetable-ab">
+    <h2>전체 시간표 A/B 테스트</h2>
+    <p>첫 방문에 A(시간순)·B(노선별 열) 중 하나를 무작위로 보여 주고 쿠키로 유지합니다. 60초 자동 갱신은 노출로 세지 않습니다.
+       전환율은 위 표와 같게 계산합니다.</p>
+    {{ ab_tables(timetable_ab) }}
+</section>
 {% endblock %}

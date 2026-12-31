@@ -1,41 +1,50 @@
 """W7 — 전체 시간표 라우트 (F08, TP-005).
 
-GET /timetable?day=   (day=0 평일, 1=토, 2=일/공휴일)
+GET /timetable?day=&view=   day=0 평일, 1=토, 2=일/공휴일. 없으면 오늘(지난 시각·다음 버스를 표시하고 60초마다 갱신).
+                            보기 방식은 A(시간순)·B(노선별 열) 중 하나: ?view=a|b > 쿠키 > 무작위.
+                            노출·전환을 센다(services/timetable_ab).
+GET /partial/timetable      HTMX 60초 갱신 조각(오늘만). A/B 노출로 세지 않고 쿠키도 건드리지 않는다.
 
 도메인 호출: bushexa.domain.unist_timetable.get_full_timetable_data(weekday, clock, timetable_provider=...)
-버스 색상은 .bus-{N} CSS 클래스(timetable.css)로 적용; 인라인 style="color:" 금지.
+노선 색은 .route-{N}(글자)·.bus-{N}(색 표식) CSS 클래스로 적용; 인라인 style="color:" 금지.
 """
 
 from __future__ import annotations
 
-from flask import Blueprint, current_app, render_template, request
+import logging
+import secrets
+import sqlite3
+
+from flask import Blueprint, current_app, make_response, render_template, request
 
 from bushexa.domain.unist_timetable import get_full_timetable_data
+from bushexa.services import timetable_ab
 from bushexa.services.board_support import regular_timetable_provider, timetable_provider_for
 from bushexa.services.holiday_service import read_effective_holidays
+from bushexa.services.leg_profile import default_profile_path, load_profile
 from bushexa.time_utils import KSTClock, get_weekday
+
+log = logging.getLogger("bushexa.web.routes.unist_timetable")
 
 bp = Blueprint("unist_timetable", __name__)
 
+VIEW_COOKIE = "timetable_view"
+_VIEW_COOKIE_MAX_AGE = 60 * 60 * 24 * 90
 
-@bp.route("/timetable", methods=["GET"])
-def timetable_page() -> str:
-    """전체 시간표 페이지. 요일 전환은 GET 링크."""
-    raw_day = request.args.get("day", default=None)
+
+def _context(raw_day: str | None) -> dict:
+    """템플릿 변수. raw_day 가 None 이면 오늘 시간표."""
     clock = KSTClock()
-    now = clock.now()
-    today = now.date()
-
+    today = clock.now().date()
     config = current_app.config["BUSHEXA_CONFIG"]
 
     # 공휴일 집합: 읽기 경로는 외부 API 미호출 — 영속 캐시 + admin 지정만 읽는다
     # (cache-refresh 워커가 새벽에 갱신).
     holiday_set = read_effective_holidays(config.data_dir)
+    today_day = get_weekday(today, holiday_set)
 
-    day: int
     if raw_day is None:
-        # 기본값: 공휴일 포함한 오늘 요일
-        day = get_weekday(today, holiday_set)
+        day = today_day
     else:
         try:
             day = int(raw_day)
@@ -54,6 +63,52 @@ def timetable_page() -> str:
         weekday=day,
         clock=clock,
         timetable_provider=timetable_provider,
+        is_today=raw_day is None,
+        leg_profile=load_profile(default_profile_path(config.data_dir)),
     )
-    return render_template("unist_timetable.html", snapshot=snapshot,
-                           vacation_shown=bool(getattr(timetable_provider, "vacation_hits", None)))
+    return {
+        "snapshot": snapshot,
+        "today_day": today_day,
+        "vacation_shown": bool(getattr(timetable_provider, "vacation_hits", None)),
+    }
+
+
+@bp.route("/timetable", methods=["GET"])
+def timetable_page():
+    """전체 시간표 페이지. 요일·보기 방식 전환은 GET 링크."""
+    config = current_app.config["BUSHEXA_CONFIG"]
+    today = KSTClock().now().date()
+
+    asked = request.args.get("view")
+    remembered = request.cookies.get(VIEW_COOKIE)
+    if asked in timetable_ab.VARIANTS:
+        variant = asked
+        if remembered in timetable_ab.VARIANTS and remembered != asked:
+            _count(config, f"tt_switch_to_{asked}", today)
+    elif remembered in timetable_ab.VARIANTS:
+        variant = remembered
+    else:
+        variant = secrets.choice(timetable_ab.VARIANTS)
+    _count(config, f"tt_view_{variant}", today)
+
+    resp = make_response(render_template(
+        "unist_timetable.html", variant=variant, **_context(request.args.get("day"))))
+    resp.set_cookie(VIEW_COOKIE, variant, max_age=_VIEW_COOKIE_MAX_AGE,
+                    samesite="Lax", secure=config.session_cookie_secure)
+    return resp
+
+
+@bp.route("/partial/timetable", methods=["GET"])
+def timetable_partial() -> str:
+    """오늘 시간표 조각. 방식은 페이지가 ?view= 로 알려 준다(쿠키가 없어도 방식이 바뀌지 않게)."""
+    view = request.args.get("view")
+    variant = view if view in timetable_ab.VARIANTS else timetable_ab.VARIANTS[0]
+    return render_template("partial/timetable.html", variant=variant, **_context(None))
+
+
+def _count(config, event: str, today) -> None:
+    # 카운터는 부가 기능이다. DB·파일 오류로 페이지를 깨뜨리지 않되 반드시 로그한다.
+    try:
+        timetable_ab.record(timetable_ab.db_path_for(config), event, today)
+    except (OSError, sqlite3.Error):
+        log.exception("timetable_ab 기록 실패: %s", event)
