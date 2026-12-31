@@ -84,7 +84,7 @@ from bushexa.services.notices import (
 from bushexa.services.special_timetable import SpecialTimetableService, default_special_path
 from bushexa.services.stop_id_check import load_check
 from bushexa.services.recrawl_job import RecrawlJob, ConflictError
-from bushexa.services import route_map_ab, timetable_ab
+from bushexa.services import ab_dwell, route_map_ab, timetable_ab
 from bushexa.services.timetable_editor import TimetableEditor, ValidationError
 from bushexa.services.board_support import regular_timetable_provider
 from bushexa.services.vacation_periods import VacationPeriodStore, default_vacation_path
@@ -322,7 +322,10 @@ def dashboard() -> str:
     config = current_app.config["BUSHEXA_CONFIG"]
     ab = route_map_ab.summary(route_map_ab.db_path_for(config), get_now().date(),
                               legacy_json=route_map_ab.default_path(config.data_dir))
-    tt_ab = timetable_ab.summary(timetable_ab.db_path_for(config), get_now().date())
+    db_path, today = timetable_ab.db_path_for(config), get_now().date()
+    tt_ab = timetable_ab.summary(db_path, today)
+    ab["dwell"] = ab_dwell.summary(db_path, ab_dwell.ROUTE_MAP, {"a": "A 지도", "b": "B 목록"}, today)
+    tt_ab["dwell"] = ab_dwell.summary(db_path, ab_dwell.TIMETABLE, {"a": "A 시간순", "b": "B 노선별"}, today)
     return render_template("admin/dashboard.html", route_map_ab=ab, timetable_ab=tt_ab,
                            stop_check=load_check(config.data_dir))
 

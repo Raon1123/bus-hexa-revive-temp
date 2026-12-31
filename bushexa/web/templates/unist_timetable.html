@@ -36,3 +36,7 @@
 <div class="tt-live">{% include "partial/timetable.html" %}</div>
 {% endif %}
 {% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/ab_dwell.js') }}" data-url="/timetable/event" data-variant="{{ variant }}" defer></script>
+{% endblock %}

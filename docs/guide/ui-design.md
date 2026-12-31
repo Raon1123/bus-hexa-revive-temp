@@ -1,6 +1,6 @@
 ---
 status: living
-last_verified: 2026-12-31 (feat/timetable-readable)
+last_verified: 2026-12-31 (feat/ab-dwell)
 audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 ---
 
@@ -166,7 +166,8 @@ PR #6 에서 두 방식을 함께 둔다. 첫 방문에 하나를 무작위로 �
 - 폭 720px 이하에서는 지난 시간대를 접는다. 펼침 상태는 갱신 영역 **밖**의 체크박스 `#tt-fold` 가 갖는다(안에 두면 60초마다 다시 접힌다). 남은 시간대가 없으면 접지 않는다.
 - 글자색은 노선 색을 진하게 한 `--route-ink`(`css/timetable.css`)다. 원래 색은 흰 바탕 대비가 낮아(1115 `#F57C00` 2.70) 띠·네모 표식(`.bus-N`)에만 쓴다. `test_ink_colors_are_readable` 이 대비 4.5 이상을 확인한다.
 - 집계는 `services/timetable_ab.py`(이벤트 `tt_view_*`·`tt_switch_to_*`, 노선도와 같은 SQLite 표). 60초 갱신은 노출로 세지 않는다. 관리자 대시보드 "전체 시간표 A/B 테스트".
-- 테스트: `tests/domain/test_unist_timetable_today.py`, `tests/web/test_timetable_ab.py`.
+- **머무른 시간**(`/info`·`/timetable` 공통): `static/js/ab_dwell.js` 가 화면을 연 뒤 처음 벗어날 때(탭 전환·닫기·이동)까지의 시간을 한 번 보내고, `services/ab_dwell.py` 가 8개 구간(5초 미만 … 5분 이상)의 횟수로만 센다. 받는 주소는 `/info/event`·`/timetable/event`(`e=dwell&v=a|b&ms=`). 새로고침 없이 방식을 바꾸는 `/info` 는 `ab:switch` 이벤트로 앞뒤 방식을 나눠 잰다. 짧은 시간이 나쁜 결과라는 뜻은 아니다(빨리 찾았을 수 있다). 자바스크립트가 꺼진 접속은 표본에 없으므로 노출 수와 다르다.
+- 테스트: `tests/domain/test_unist_timetable_today.py`, `tests/web/test_timetable_ab.py`, `tests/web/test_ab_dwell.py`.
 
 ## 7. 알려진 UI 결함 (2026-09-29)
 

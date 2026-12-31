@@ -11,10 +11,12 @@
     #govtrack-card.warning { border-color: #e53e3e; background: #fff5f5; }
     .govtrack-ok { color: #2f855a; }
     .govtrack-fail { color: #c53030; }
-    #route-map-ab { border: 1px solid #ccc; padding: 1em; border-radius: 4px; margin: 1em 0; }
-    #route-map-ab table { border-collapse: collapse; margin-top: .5em; }
-    #route-map-ab th, #route-map-ab td { border: 1px solid #e0e0e0; padding: .3em .6em; text-align: left; }
-    #route-map-ab td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .ab-test { border: 1px solid #ccc; padding: 1em; border-radius: 4px; margin: 1em 0; }
+    .ab-test .ab-scroll { overflow-x: auto; }
+    .ab-test table { border-collapse: collapse; margin-top: .5em; }
+    .ab-test th, .ab-test td { border: 1px solid #e0e0e0; padding: .3em .5em; text-align: left; white-space: nowrap; }
+    .ab-test td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .ab-test .ab-dwell { font-size: .88em; }
     #stop-id-check { border: 1px solid #ccc; padding: 1em; border-radius: 4px; margin: 1em 0; }
     #stop-id-check table { border-collapse: collapse; margin-top: .5em; }
     #stop-id-check th, #stop-id-check td { border: 1px solid #e0e0e0; padding: .3em .6em; text-align: left; }
@@ -81,6 +83,21 @@
         {% endfor %}
         </tbody>
     </table>
+    <h3>머무른 시간</h3>
+    <p>화면을 연 뒤 처음 벗어날 때(탭 전환·닫기·이동)까지의 시간입니다. 중앙값은 표본을 짧은 순서로 놓을 때 가운데가 든 구간입니다.
+       짧은 시간이 꼭 불편하다는 표시는 아닙니다. 필요한 시각을 바로 찾았을 수도 있으니 전환율과 함께 비교하세요.</p>
+    <div class="ab-scroll"><table class="ab-dwell">
+        <thead><tr><th>기간</th><th>방식</th><th>표본</th><th>중앙값</th>
+            {% for label in ab.dwell.labels %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for span, title in (('recent', '최근 ' ~ ab.dwell.days ~ '일'), ('total', '전체')) %}
+        {% for a in ab.dwell.arms %}
+            <tr><td>{{ title }}</td><td>{{ a.name }}</td><td class="num">{{ a[span].n }}</td><td>{{ a[span].median or '–' }}</td>
+            {% for s in a[span].shares %}<td class="num">{% if s is not none %}{{ '%.0f' % (s * 100) }}%{% else %}–{% endif %}</td>{% endfor %}</tr>
+        {% endfor %}
+        {% endfor %}
+        </tbody>
+    </table></div>
     <details>
         <summary>이벤트별 합계</summary>
         <table>
@@ -96,7 +113,7 @@
 {% endmacro %}
 
 <!-- /info 노선도 A/B 테스트 (services/route_map_ab) -->
-<section id="route-map-ab">
+<section id="route-map-ab" class="ab-test">
     <h2>노선도 A/B 테스트</h2>
     <p>첫 방문에 A(지도)·B(노선별 목록) 중 하나를 무작위로 보여 주고 쿠키로 유지합니다.
        노출은 화면을 보여 준 횟수, 전환은 그 화면에서 다른 쪽으로 넘어간 횟수입니다. 전환율이 높을수록 그 화면을 떠난 사람이 많습니다.</p>
@@ -104,7 +121,7 @@
 </section>
 
 <!-- /timetable 보기 방식 A/B 테스트 (services/timetable_ab) -->
-<section id="timetable-ab">
+<section id="timetable-ab" class="ab-test">
     <h2>전체 시간표 A/B 테스트</h2>
     <p>첫 방문에 A(시간순)·B(노선별 열) 중 하나를 무작위로 보여 주고 쿠키로 유지합니다. 60초 자동 갱신은 노출로 세지 않습니다.
        전환율은 위 표와 같게 계산합니다.</p>

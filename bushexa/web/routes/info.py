@@ -2,7 +2,7 @@
 
 GET  /info         정적 콘텐츠 + changelog + 노선도. 노선도는 A(지도)·B(노선별 목록) 중 하나를
                    보여 준다: ?view=a|b > 쿠키 > 무작위. 노출·전환을 센다(services/route_map_ab).
-POST /info/event   브라우저가 보내는 A/B 이벤트(전환·조작). 노출은 서버만 센다.
+POST /info/event   브라우저가 보내는 A/B 이벤트(전환·조작·머무른 시간). 노출은 서버만 센다.
 
 정적 콘텐츠 + changelog 로드.
 ?hexa=6 관리자 unlock 완전 제거 (S1: 숨김 진입 없음).
@@ -22,7 +22,7 @@ from pathlib import Path
 from flask import Blueprint, abort, current_app, make_response, render_template, request
 
 from bushexa.services.changelog_editor import ChangelogEditor, default_changelog_path
-from bushexa.services import route_map_ab
+from bushexa.services import ab_dwell, route_map_ab
 from bushexa.time_utils import get_now
 from bushexa.web.route_diagram import ROUTE_CHANGES, render_route_diagram
 from bushexa.web.route_lines import build_route_lines
@@ -78,6 +78,10 @@ def info_page() -> str:
 @bp.route("/info/event", methods=["POST"])
 def info_event():
     """A/B 이벤트 1회 기록(sendBeacon). 브라우저용이 아닌 이벤트는 400, 기록 실패는 로그 후 204."""
+    dwell = ab_dwell.event_from_form(ab_dwell.ROUTE_MAP, request.form)
+    if dwell is not None:
+        _count(current_app.config["BUSHEXA_CONFIG"], dwell, get_now().date(), _record_dwell)
+        return "", 204
     event = request.form.get("e") or request.args.get("e") or ""
     if event not in route_map_ab.CLIENT_EVENTS:
         abort(400)
@@ -86,9 +90,13 @@ def info_event():
     return "", 204
 
 
-def _count(config, event: str, today) -> None:
+def _record_dwell(db_path, event: str, today) -> None:
+    ab_dwell.record(db_path, ab_dwell.ROUTE_MAP, event, today)
+
+
+def _count(config, event: str, today, record=None) -> None:
     # 카운터는 부가 기능이다. DB·파일 오류로 페이지를 깨뜨리지 않되 반드시 로그한다.
     try:
-        route_map_ab.record(route_map_ab.db_path_for(config), event, today)
+        (record or route_map_ab.record)(route_map_ab.db_path_for(config), event, today)
     except (OSError, sqlite3.Error):
         log.exception("route_map_ab 기록 실패: %s", event)

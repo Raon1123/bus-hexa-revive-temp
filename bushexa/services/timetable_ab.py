@@ -2,7 +2,7 @@
 
 세는 방법·저장소는 /info 노선도 테스트(``services/route_map_ab``)와 같고 같은 SQLite 표에 쌓는다.
 이벤트 이름 앞에 ``tt_`` 를 붙여 섞이지 않게 한다. 전환은 ``?view=`` 링크로만 일어나 서버가 모두 세므로
-브라우저가 보내는 이벤트는 없다.
+브라우저가 보내는 이벤트는 머무른 시간뿐이다(``services/ab_dwell``).
 """
 
 from __future__ import annotations
