@@ -178,7 +178,7 @@ def test_rows_carry_via_cells_and_count_unknown_stops():
     assert t.rows[1].via == ("",) * 10 and t.stops_unknown == 1
 
 
-# ── ② 5001 + 진목회관 환승 ──────────────────────────────────────────────────
+# ── ② 진목회관 환승 ──────────────────────────────────────────────────
 
 def _alt_profile(**extra):
     """① 기본 구간 + ② 5001·환승 구간(고정값). 5001 실측은 기본적으로 없음(근사 구간 사용)."""
@@ -242,7 +242,7 @@ def test_best_option_compares_unist_times():
     inn = build_inbound(0, REF, dest="seoul", bus_times=["07:40"], profile=_alt_profile(),
                         train_day=_day(("05:10", "07:30")), timetables=TTS_IN)
     assert inn.rows[0].unist_at == "08:18" and inn.rows[0].alt.unist_at == "08:14"
-    assert inn.rows[0].best == "5001"
+    assert inn.rows[0].best == "transfer"
 
 
 def test_real_5001_records_replace_proxy_when_enough_samples():
@@ -264,3 +264,135 @@ def test_train_kept_when_only_5001_reaches_it():
     t = build_outbound(0, REF, dest="busan", bus_times=["07:30"], profile=_alt_profile(),
                        train_day=_day(("08:00", "08:21")), timetables=TTS_OUT)
     assert t.skipped == 0 and t.rows[0].origin_dep is None and t.rows[0].alt is not None
+
+
+# ── ② 진목회관 환승: 환승 상대 여러 대 ──────────────────────────────────────
+
+def _jm_profile(**over):
+    """진목회관 환승 구간의 고정 소요. 5001 과 523·318 은 실측, 근사 구간은 없음. ``over`` 로 덮어쓴다.
+
+    값이 (중앙값, 표본 수) 튜플이면 표본 수까지 정하고, None 이면 그 구간을 뺀다.
+    """
+    legs = {"l5001_origin_jinmok": 60, "l5001_jinmok_station": 20, "l5001_station_jinmok": 40,
+            "t523_origin_jinmok": 60, "t523_jinmok_station": 25,
+            "t523_origin_station": 30, "t523_station_jinmok": 10,
+            "t318_origin_jinmok": 60, "t318_jinmok_station": 25,
+            "unist_jinmok_713": 3, "myeongchon_jinmok_713": 60, "jinmok_unist_713": 4}
+    legs.update(over)
+    return {"version": 1, "period": ["2026-01-01", "2026-06-01"], "legs": {
+        k: {"by_day": {"0": {"all": {**_stats(v[0] if isinstance(v, tuple) else v),
+                                     "n": v[1] if isinstance(v, tuple) else 20}, "hours": {}}}}
+        for k, v in legs.items() if v is not None}}
+
+
+def _out(tts, profile=None, train=("08:00", "08:21"), **kw):
+    return build_outbound(0, REF, dest="busan", bus_times=[], profile=profile or _jm_profile(),
+                          train_day=_day(train), timetables=tts, **kw)
+
+
+def _in(tts, profile=None, train=("04:40", "07:00"), **kw):
+    return build_inbound(0, REF, dest="busan", bus_times=[], profile=profile or _jm_profile(),
+                         train_day=_day(train), timetables=tts, **kw)
+
+
+def _state(table, side="trunk"):
+    return {(s.busno, s.key): s.state for s in table.buses if s.side == side}
+
+
+TWO_OUT = {("5001", "꽃바위"): ["06:00"], ("523", "명촌"): ["06:20"], ("713", "UNIST"): ["06:45", "07:05"]}
+
+
+def test_outbound_picks_trunk_allowing_latest_unist_departure():
+    """523(진목회관 07:20)은 07:05 출발 713 을 받고 5001(07:00)은 06:45 만 받는다 → 523. 열차가 일러
+    523 이 못 닿으면 5001 로 간다."""
+    a = _out(TWO_OUT).rows[0].alt
+    assert (a.feeder_no, a.unist_dep, a.trunk_no, a.bus_dep, a.station_at) == ("713", "07:05", "523", "07:20", "07:45")
+    early = _out(TWO_OUT, train=("07:40", "08:01")).rows[0].alt
+    assert (early.trunk_no, early.unist_dep) == ("5001", "06:45")
+
+
+def test_outbound_tie_prefers_larger_station_margin_then_bus_number():
+    """UNIST 출발이 같으면 울산역 환승 여유가 큰 환승 상대, 여유까지 같으면 번호가 작은 쪽을 고른다."""
+    tts = {("5001", "꽃바위"): ["06:15"], ("523", "명촌"): ["06:15"], ("713", "UNIST"): ["07:05"]}
+    a = _out(tts).rows[0].alt
+    assert (a.trunk_no, a.margin_min) == ("5001", 25)       # 523 은 여유 20분 — 번호가 작아도 뒤
+    same = {("523", "명촌"): ["06:20"], ("318", "명촌"): ["06:20"], ("713", "UNIST"): ["07:05"]}
+    assert _out(same).rows[0].alt.trunk_no == "318"
+    later = {("523", "명촌"): ["06:20"], ("318", "명촌"): ["06:25"], ("713", "UNIST"): ["07:05"]}
+    assert _out(later).rows[0].alt.trunk_no == "523"        # 여유가 번호보다 먼저다
+
+
+def test_inbound_picks_earliest_unist_arrival_not_first_bus_at_station():
+    """5001(07:10 발)이 먼저 와도 07:20 에 오는 523 이 진목회관에 먼저 닿아(07:30) 앞 713 을 타면
+    UNIST 에 먼저 닿는다 → 523."""
+    tts = {("5001", "울산역"): ["07:10"], ("523", "삼남"): ["06:50"], ("713", "명촌"): ["06:40", "06:55"]}
+    a = _in(tts).rows[0].alt
+    assert (a.trunk_no, a.bus_dep, a.wait_min, a.jinmok_arr, a.feeder_dep, a.unist_at) == (
+        "523", "07:20", 20, "07:30", "07:40", "07:44")
+
+
+def test_leg_without_proxy_and_few_samples_excludes_bus_and_reports_it():
+    """근사가 없는 구간의 표본이 20건 미만이면 그 버스는 계산에 안 쓰고 상태 no_profile 로 남긴다."""
+    from bushexa.domain.ktx_connect import excluded_buses, leg_or_proxy
+
+    prof = _jm_profile(t523_jinmok_station=(25, 19))
+    assert leg_or_proxy(prof, "t523_jinmok_station", 0, 420) == (None, False)
+    t = _out(TWO_OUT, prof)
+    assert t.rows[0].alt.trunk_no == "5001"
+    assert _state(t)[("523", "명촌")] == "no_profile" and _state(t)[("5001", "꽃바위")] == "ok"
+    assert ("523", ()) in excluded_buses(t.buses, "no_profile")
+
+
+def test_one_leg_rule_also_guards_513_direct_option():
+    """① 513 구간도 같은 규칙이다 — 표본이 모자라면 513 안을 만들지 않는다."""
+    prof = _profile()
+    prof["legs"]["unist_station"]["by_day"]["0"]["all"]["n"] = 19
+    t = build_outbound(0, REF, dest="busan", bus_times=["07:00"], profile=prof,
+                       train_day=_day(("09:00", "09:21")))
+    assert t.rows == [] and t.skipped == 1
+
+
+def test_proxy_only_partner_is_marked_and_never_tight():
+    """327 은 근사(513 구간)만 있어도 계산에 들어간다. 상태는 proxied, 빠듯 판정은 하지 않는다."""
+    prof = _jm_profile(t327_origin_station=None, samnam_station=30, p513_station_jinmok=10)
+    tts = {("327", "삼남"): ["06:50"], ("713", "명촌"): ["06:35"]}
+    t = _in(tts, prof)
+    a = t.rows[0].alt
+    assert (a.trunk_no, a.proxied, a.tight) == ("327", True, False)
+    assert t.alt_proxied and _state(t)[("327", "삼남")] == "proxied"
+
+
+def test_alt_proxied_only_reflects_rows_actually_shown():
+    """근사 버스가 목록에 있어도 표에 실린 짝이 모두 실측이면 alt_proxied 는 False 다."""
+    prof = _jm_profile(p513_station_jinmok=60, samnam_station=60)
+    tts = {("523", "삼남"): ["06:50"], ("327", "삼남"): ["06:50"], ("713", "명촌"): ["06:40", "07:30"]}
+    t = _in(tts, prof)
+    assert _state(t)[("327", "삼남")] == "proxied" and t.rows[0].alt.trunk_no == "523"
+    assert t.alt_proxied is False
+
+
+def test_1413_is_a_transfer_bus_in_both_directions():
+    """1413 가는 편은 753 구간 근사, 오는 편(꽃바위발)은 1413 실측이 있어야 환승 버스가 된다."""
+    prof = _jm_profile(unist_jinmok_753=3, kkotbawi_jinmok_1413=40, jinmok_unist_753=3)
+    out = _out({("5001", "꽃바위"): ["06:00"], ("1413", "UNIST"): ["06:45"]}, prof)
+    assert (out.rows[0].alt.feeder_no, out.rows[0].alt.proxied) == ("1413", True)
+    assert _state(out, "feeder")[("1413", "UNIST")] == "proxied"
+    inn = _in({("5001", "울산역"): ["07:10"], ("1413", "꽃바위"): ["07:20"]}, prof)
+    assert (inn.rows[0].alt.feeder_no, inn.rows[0].alt.unist_at) == ("1413", "08:03")
+    no_data = _in({("5001", "울산역"): ["07:10"], ("1413", "꽃바위"): ["07:20"]},
+                  _jm_profile(jinmok_unist_753=3))
+    assert _state(no_data, "feeder")[("1413", "꽃바위")] == "no_profile"
+
+
+def test_status_is_per_timetable_key_and_empty_day_is_not_a_defect():
+    """413 오는 편의 석남사 출발만 소요를 모르면 그 키만 빠진 것으로 알리고, 운행이 없는 구언양은
+    세지 않는다. 키가 아예 없으면 no_timetable 이다."""
+    from bushexa.domain.ktx_connect import excluded_buses
+
+    prof = _jm_profile(t413_origin_station=60, t413_station_jinmok=10)
+    tts = {("413", "율리"): ["06:00"], ("413", "석남사"): ["06:00"], ("413", "구언양"): [],
+           ("713", "명촌"): ["07:00"]}
+    t = _in(tts, prof)
+    assert dict(excluded_buses(t.buses, "no_profile"))["413"] == ("석남사",)
+    assert ("413", "구언양") not in _state(t)
+    assert dict(excluded_buses(t.buses, "no_timetable"))["5001"] == ()

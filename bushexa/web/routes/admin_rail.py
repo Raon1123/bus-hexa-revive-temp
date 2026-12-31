@@ -9,8 +9,15 @@ from pathlib import Path
 
 from flask import current_app, flash, jsonify, redirect, render_template, request, url_for
 
-from bushexa.data.constants import KTX_LEG_LABELS, KTX_LEG_REAL_MIN_N, KTX_TRANSFER_MAX_MIN
+from bushexa.data.constants import (
+    KTX_LEG_LABELS,
+    KTX_LEG_PROXIES,
+    KTX_LEG_REAL_MIN_N,
+    KTX_TRANSFER_MAX_MIN,
+)
+from bushexa.domain.ktx_connect import DAYS, DIRECTIONS
 from bushexa.services.holiday_service import read_effective_holidays
+from bushexa.services.ktx_connections import excluded_text, jinmok_bus_statuses
 from bushexa.services.ktx_settings import KtxSettingsStore, default_ktx_settings_path
 from bushexa.services.leg_profile import (
     candidate_profile_path,
@@ -29,7 +36,6 @@ from bushexa.time_utils import KSTClock
 from bushexa.web.routes.admin import _audit, bp, login_required
 
 _JOB_KEYS = {"rail": "_RAIL_CRAWL_JOB", "profile": "_KTX_PROFILE_JOB"}
-_LEG_5001 = ("l5001_station_jinmok", "l5001_origin_jinmok", "l5001_jinmok_station")
 
 
 def _config():
@@ -112,10 +118,10 @@ def _snapshot(kind: str) -> dict:
 
 # ── 화면 ─────────────────────────────────────────────────────────────────────
 
-def _real_5001(profile: dict | None) -> list[dict]:
-    """5001 구간별 요일구분 실측 표본 수와 근사 탈출 기준."""
+def _proxied_legs(profile: dict | None) -> list[dict]:
+    """근사가 있는 구간별 요일구분 실측 표본 수와 근사 탈출 기준."""
     out = []
-    for leg in _LEG_5001:
+    for leg in KTX_LEG_PROXIES:
         days = {}
         for day in ("0", "1", "2"):
             try:
@@ -125,6 +131,19 @@ def _real_5001(profile: dict | None) -> list[dict]:
         out.append({"leg": leg, "days": days,
                     "real": {d: n >= KTX_LEG_REAL_MIN_N for d, n in days.items()}})
     return out
+
+
+def _jinmok_buses(config, today, profile: dict | None) -> list[dict]:
+    """진목회관 환승 버스가 현재 프로필로 계산에 들어가는지 — 방향·요일구분별 한 줄."""
+    holidays = read_effective_holidays(config.data_dir)
+    rows = []
+    for direction in DIRECTIONS:
+        for day in DAYS:
+            statuses = jinmok_bus_statuses(config, today, holidays, profile, day, direction)
+            rows.append({"direction": direction, "day": day,
+                         **{state: excluded_text(statuses, state)
+                            for state in ("ok", "proxied", "no_profile", "no_timetable")}})
+    return rows
 
 
 @bp.get("/rail")
@@ -147,7 +166,8 @@ def rail_index() -> str:
         current=current, candidate=candidate,
         compare=compare_profiles(current, candidate) if candidate else compare_profiles(current, None),
         has_prev=previous_profile_path(config.data_dir).exists(),
-        real_5001=_real_5001(current), real_min=KTX_LEG_REAL_MIN_N,
+        proxied_legs=_proxied_legs(current), real_min=KTX_LEG_REAL_MIN_N,
+        jinmok_buses=_jinmok_buses(config, today, current),
         leg_labels=KTX_LEG_LABELS, tsv_exists=tsv.exists(),
         tsv_size_mb=round(tsv.stat().st_size / 1e6, 1) if tsv.exists() else None,
     )

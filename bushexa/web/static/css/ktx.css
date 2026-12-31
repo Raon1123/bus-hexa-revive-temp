@@ -48,7 +48,15 @@
 }
 .ktx-legend { line-height: 1.6; }
 
-/* 안(① 513 / ② 5001) 머리 띠 */
+/* ② 안의 가운데 기준: 진목회관 도착·출발 두 행을 한 묶음으로 */
+.ktx-sheet tbody tr.ktx-hub th[scope="row"] { background: #fbefd2; }
+.ktx-sheet tr.ktx-hub td { background: #fdf6e3; font-weight: 600; }
+.ktx-sheet tbody tr.ktx-hub-in { border-top: 2px solid #c99a2e; }
+.ktx-sheet tbody tr.ktx-hub-out { border-bottom: 2px solid #c99a2e; }
+.ktx-sheet tr.ktx-hub td.is-tight { background: #ffe9c2; }
+.ktx-excluded { color: #8a5200; }
+
+/* 안(① 513 / ② 진목회관 환승) 머리 띠 */
 .ktx-sheet tr.ktx-opt { border-top: 2px solid #9aa0ad; }
 .ktx-opt th[scope="row"], .ktx-opt td {
     background: #e9edf5; font-family: system-ui, sans-serif; font-size: 0.76rem; font-weight: 700;

@@ -221,7 +221,7 @@ def cmd_ktx_connections(args) -> int:
 
     from bushexa.domain.ktx_connect import Transfers
     from bushexa.services.holiday_service import read_effective_holidays
-    from bushexa.services.ktx_connections import build_connect_table
+    from bushexa.services.ktx_connections import build_connect_table, excluded_text
     from bushexa.time_utils import KSTClock
 
     config = _load_config()
@@ -241,11 +241,15 @@ def cmd_ktx_connections(args) -> int:
         print(json.dumps(data, ensure_ascii=False, indent=1))
         return 0
     print(f"{args.dir} {args.to} day={args.day} 기준일={table.ref_date} 철도={table.rail_state} "
-          f"버스={table.bus_state} 소요={table.profile_state} 5001={table.alt_state}"
+          f"버스={table.bus_state} 소요={table.profile_state} 진목회관환승={table.alt_state}"
           f"{'(근사)' if table.alt_proxied else ''} 환승={transfers.station}/{transfers.jinmok}분 "
           f"제외={table.skipped}편")
     for e in errors:
         print(f"  오류: {e}")
+    if names := excluded_text(table.buses, "no_profile"):
+        print(f"  통과 기록을 모으는 중이라 아직 계산에 넣지 않은 버스: {names}")
+    if names := excluded_text(table.buses, "no_timetable"):
+        print(f"  시간표가 없어 계산에 넣지 않은 버스: {names}")
     for r in table.rows:
         mark = " (빠듯)" if r.tight else ""
         a = r.alt
@@ -256,7 +260,7 @@ def cmd_ktx_connections(args) -> int:
                 print(f"    ① 덕하 {r.origin_dep} → UNIST {r.unist_at} → 울산역 {r.station_at}"
                       f" 여유 {r.margin_min}분{mark}")
             if a:
-                print(f"    ② UNIST {a.unist_dep}({a.feeder_no}) → 진목회관 {a.jinmok_arr} → 5001 {a.bus_dep}"
+                print(f"    ② UNIST {a.unist_dep}({a.feeder_no}) → 진목회관 {a.jinmok_arr} → {a.trunk_no} {a.bus_dep}"
                       f" → 울산역 {a.station_at} 여유 {a.margin_min}분{amark}")
         else:
             print(f"  {r.grade} {r.train_dep}→울산 {r.train_arr}  최선={r.best or '-'}")
@@ -264,7 +268,7 @@ def cmd_ktx_connections(args) -> int:
                 print(f"    ① 513 삼남 {r.origin_dep} → 울산역 {r.station_at} → UNIST {r.unist_at}"
                       f" 대기 {r.wait_min}분{mark}")
             if a:
-                print(f"    ② 5001 {a.bus_dep} → 진목회관 {a.jinmok_arr} → {a.feeder_no} {a.feeder_dep}"
+                print(f"    ② {a.trunk_no} {a.bus_dep} → 진목회관 {a.jinmok_arr} → {a.feeder_no} {a.feeder_dep}"
                       f" → UNIST {a.unist_at} 대기 {a.wait_min}분{amark}")
     return 0
 
