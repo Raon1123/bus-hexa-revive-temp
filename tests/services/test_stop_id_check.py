@@ -9,6 +9,7 @@ import pytest
 from bushexa.api_clients.errors import ParseError, TagoError
 from bushexa.api_clients.tago import RouteStop, TagoClient
 from bushexa.data.constants import (
+    PASSAGE_TRIP_ROUTES,
     STOP_CHECK_UNSERVED,
     STOP_IDS,
     TRACKED_ROUTES,
@@ -18,7 +19,7 @@ from bushexa.domain.stop_id_check import Expected, compare, expected_from_consta
 from bushexa.services.stop_id_check import check_path, is_due, load_check, run_check
 from bushexa.time_utils import KST
 
-ROUTES = {**TRACKED_ROUTES, **VIA_STATION_ROUTES}
+ROUTES = {**PASSAGE_TRIP_ROUTES, **TRACKED_ROUTES, **VIA_STATION_ROUTES}
 OLD, NEW, ROUTE = "194019014", "199000122", "194000106"   # 옛 꽃바위(기점) → 새 ID, 1115 UNIST 방면
 
 
@@ -108,7 +109,7 @@ def test_failed_route_is_unchecked_not_a_mismatch(app_config_test):
     result = run_check(app_config_test, client=client, clock=_Clock())
     assert result["ok"] and result["mismatches"] == [] and result["to_check"] == []
     assert [u["route_id"] for u in result["unchecked"]] == [ROUTE]
-    assert client.calls == list(ROUTES)
+    assert client.calls == [*ROUTES, ROUTE]        # 실패한 노선만 한 번 더 부른다
     saved = check_path(app_config_test.data_dir).read_text(encoding="utf-8")
     assert "SECRET123" not in saved and load_check(app_config_test.data_dir)["route_count"] == len(ROUTES)
 
@@ -135,6 +136,12 @@ def test_runs_again_only_after_seven_days(app_config_test):
     for day, runs in ((1, 1), (7, 1), (8, 2)):
         refresh_stop_ids(app_config_test, client=client, clock=_Clock(day))
         assert len(client.calls) == runs * len(ROUTES)
+
+
+def test_unchecked_route_is_checked_again_the_next_day(app_config_test):
+    """확인 못 한 노선이 남은 점검은 7일을 기다리지 않고 다음 날 다시 한다(같은 날에는 하지 않는다)."""
+    run_check(app_config_test, client=_Client(_matching_lists(), fail={ROUTE}), clock=_Clock(1))
+    assert not is_due(app_config_test.data_dir, _Clock(1)) and is_due(app_config_test.data_dir, _Clock(2))
 
 
 def test_check_failure_is_isolated_from_other_refreshes(monkeypatch):

@@ -8,7 +8,7 @@ import logging
 from datetime import datetime
 from pathlib import Path
 
-from bushexa.data.constants import TRACKED_ROUTES, VIA_STATION_ROUTES
+from bushexa.data.constants import PASSAGE_TRIP_ROUTES, TRACKED_ROUTES, VIA_STATION_ROUTES
 from bushexa.domain.stop_id_check import compare, expected_from_constants
 from bushexa.fileio import locked_update_json, read_json
 from bushexa.redact import redact_secrets
@@ -29,12 +29,16 @@ def load_check(data_dir) -> dict:
 
 
 def is_due(data_dir, clock) -> bool:
-    """마지막 성공한 점검이 없거나 7일 이상 지났는지(날짜 기준 — 새벽 실행 시각이 조금씩 달라도 주 1회)."""
+    """마지막 성공한 점검이 없거나 7일 이상 지났는지(날짜 기준 — 새벽 실행 시각이 조금씩 달라도 주 1회).
+
+    확인 못 한 노선이 남아 있으면 7일을 기다리지 않고 다음 날 다시 본다.
+    """
+    result = load_check(data_dir)
     try:
-        last = datetime.fromisoformat(load_check(data_dir)["checked_at"]).date()
+        last = datetime.fromisoformat(result["checked_at"]).date()
     except (KeyError, TypeError, ValueError):
         return True
-    return (clock.now().date() - last).days >= INTERVAL_DAYS
+    return (clock.now().date() - last).days >= (1 if result.get("unchecked") else INTERVAL_DAYS)
 
 
 def run_check(config, *, client=None, clock=None) -> dict:
@@ -47,19 +51,26 @@ def run_check(config, *, client=None, clock=None) -> dict:
         from bushexa.api_clients.tago import TagoClient
         client = TagoClient(config.api_key)
     clock = clock or KSTClock()
-    routes = {**TRACKED_ROUTES, **VIA_STATION_ROUTES}
-    actual, unchecked = {}, []
-    for route_id, meta in routes.items():
-        try:
-            stops = client.fetch_all_route_stops(route_id)
-            reason = None if stops else "빈 목록"
-        except Exception as exc:  # 노선 하나의 실패가 나머지를 막지 않는다(ADR-013)
-            stops, reason = [], redact_secrets(f"{type(exc).__name__}: {exc}")
-        if reason:
-            logger.warning("정류장 ID 점검: %s %s(%s) 확인 못 함 — %s", meta[0], meta[1], route_id, reason)
-            unchecked.append({"route_id": route_id, "bus": meta[0], "direction": meta[1], "reason": reason})
-        else:
-            actual[route_id] = stops
+    # 뒤의 것이 앞을 덮는다 — PASSAGE_TRIP_ROUTES 에만 있는 것은 413·543 변형 편이다.
+    routes = {**PASSAGE_TRIP_ROUTES, **TRACKED_ROUTES, **VIA_STATION_ROUTES}
+    actual, failed = {}, dict.fromkeys(routes)
+    for _attempt in range(2):   # TAGO 의 "가용한 세션" 오류는 곧 풀린다 — 실패한 노선만 한 번 더
+        for route_id in list(failed):
+            try:
+                stops = client.fetch_all_route_stops(route_id)
+            except Exception as exc:  # 노선 하나의 실패가 나머지를 막지 않는다(ADR-013)
+                failed[route_id] = redact_secrets(f"{type(exc).__name__}: {exc}")
+                continue
+            if stops:
+                actual[route_id] = stops
+                del failed[route_id]
+            else:
+                failed[route_id] = "빈 목록"
+    unchecked = [{"route_id": rid, "bus": routes[rid][0], "direction": routes[rid][1], "reason": reason}
+                 for rid, reason in failed.items()]
+    for u in unchecked:
+        logger.warning("정류장 ID 점검: %s %s(%s) 확인 못 함 — %s",
+                       u["bus"], u["direction"], u["route_id"], u["reason"])
 
     path = check_path(config.data_dir)
     now = clock.now().isoformat()

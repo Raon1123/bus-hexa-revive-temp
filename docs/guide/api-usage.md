@@ -120,7 +120,7 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
 | govtrack → TAGO | 16(`TRACKED_ROUTES` 노선×방향: UNIST 12, 1224·5001 4), 기본 순차 | 사이클 **후** 15s 휴식 | 20h(01~05시 야간 휴식) | 상한 76,800, 관측 기준 약 48~64k(14회 때 42~56k 에서 비례 환산). TAGO 일일 한도는 문서에 없으므로 **배포 전에 data.go.kr 에서 확인** |
 | arrival → 울산 도착정보 | 18(정류장, 좋은삼정병원앞 포함) + 통과 기록용 14곳(30초 간격, 01~05시 휴식, 하루 최대 33,600, 연결 하나로 차례로, 회차 상한 4s), 기본 순차 | 사이클 후 7s 휴식 | **24h(야간 휴식 없음)** | 연결 재사용 뒤 한 사이클 약 8.7s(휴식 포함, 2026-12-31 관측) → 18곳 약 **180k** + 추가 14곳 33.6k. 재사용 전에는 호출당 1.2~1.5s 로 약 50k 였다. 줄이려면 `/admin/crawl-settings` 의 휴식 시간을 늘린다(예: 23s 면 약 65k, 단 통과 기록은 사이클 간격이 120초를 넘으면 안 된다) |
 | govtrack 폴백 → 울산 | 노선의 추적 정류장 수만큼(8s 캐시로 중복 제거) | TAGO 장애 시 | — | 가변 |
-| cache-refresh → TAGO 경유정류소 | 26(`TRACKED_ROUTES` 16 + `VIA_STATION_ROUTES` 10). 한 번에 500곳까지 받고 `totalCount` 가 더 크면 이어 받는다 | 주 1회(마지막 성공 후 7일, 02~03시) + 수동 `check-stop-ids` | — | 점검하는 날 ≈ 26 |
+| cache-refresh → TAGO 경유정류소 | 31(`TRACKED_ROUTES` 16 + `VIA_STATION_ROUTES` 10 + 413·543 변형 5), 실패한 노선만 한 번 더. 한 번에 500곳까지 받고 `totalCount` 가 더 크면 이어 받는다 | 주 1회(마지막 성공 후 7일, 확인 못 한 노선이 있으면 다음 날, 02~03시) + 수동 `check-stop-ids` | — | 점검하는 날 ≈ 31 |
 | cache-refresh → 특일정보 | 2(이번 달·다음 달) | 부팅 + 하루 1회 | — | ≈ 4 |
 | cache-refresh → 울산 시간표 | 14노선(UNIST 6 + 수집 전용 8) × 3요일 × 평상시·방학 2종 × 페이지 | 하루 1회(02~03시) | — | 84 이상 + 수동 재크롤 |
 | cache-refresh → TAGO 열차정보 | 7구간(울산→부산·서울·수서, 부산·서울·수서→울산(/ktx 오는 편), 태화강→부전) × 14일 + 정차역 후보 41역(울산→서울 10·수서 8, 서울·수서→울산 같은 역 거꾸로, 부전 5) × (가까운 3일 + 요일구분별 첫 날짜, 보통 4~5일) | 하루 1회(02~03시) + 부팅 시 그날 미성공이면 | — | ≈ 300 (+부팅 300) |
@@ -139,8 +139,7 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
 `services/stop_id_check` 가 노선별 경유정류소를 받아 `constants` 의 정류장 ID·순번과 대조하고 `data/stop_id_check.json` 에 적는다. 관리자 대시보드와 WARNING 로그에서 본다. `constants` 는 자동으로 고치지 않는다(change-playbooks §1).
 
 - **불일치:** 노선과 짝지어진 상수(`ROUTEID`·`EXTRA_TRACKED_ROUTES`·`VIA_STATION_ROUTES`·`PASSAGE_TRIP_ROUTES`·`KTX_LEGS`·`BUSAN_NOPO_LEGS`·`BUSAN_NOPO_TRANSFER_STOP_ID`)의 정류장이 그 노선 목록에 없거나 순번이 다르다. 지금 서지 않는 줄 알고 남긴 것은 `STOP_CHECK_UNSERVED` 에 적어 뺀다.
-- **확인 필요:** 노선과 짝이 없는 목록(`STOP_IDS`·`SERACH_STOPS`·`PASSAGE_STOPS`·`PASSAGE_AUX_STOPS`·`UNIST_STOP_IDS`·`ULSAN_STATION_STOP_IDS`)의 정류장이 조회한 어느 노선에도 없다. 26개를 모두 조회했을 때만 본다.
-- **조회하지 않는 것:** 413·543 변형 route_id(`196000380`·`381`·`504`·`440`·`441`)에 딸린 값.
+- **확인 필요:** 노선과 짝이 없는 목록(`STOP_IDS`·`SERACH_STOPS`·`PASSAGE_STOPS`·`PASSAGE_AUX_STOPS`·`UNIST_STOP_IDS`·`ULSAN_STATION_STOP_IDS`)의 정류장이 조회한 어느 노선에도 없다. 31개를 모두 조회했을 때만 본다.
 - 조회에 실패했거나 목록이 빈 노선은 '확인 못 함'이다. 절반 넘게 실패하면 직전 결과를 두고 실패 시각만 더한다.
 - CLI 종료 코드: 0 일치, 1 불일치, 2 조회 실패(불일치 없이 일부 노선만 확인 못 한 경우도 2).
 

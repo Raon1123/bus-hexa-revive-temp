@@ -15,7 +15,7 @@ audience: 반복되는 변경 작업을 수행하는 사람·AI 세션
 
 - [ ] 울산시·버스회사 **공지 원문**을 확보한다. 정확한 정차 정류장(이름 + 가능하면 정류장 ID), 방향, **시행일**을 적어 둔다.
 - [ ] 같은 지역을 지나는 다른 노선과 **같은 정류장인지, 같은 도로인지** 확인한다(743 은 "구영"이 아니라 513 과 같은 "범서중학교"였다).
-- [ ] TAGO 노선별 경유정류소(`getRouteAcctoThrghSttnList`)로 **추적·시간표·소요 구간의 정류장 ID 전체**(`ROUTEID`·`EXTRA_TRACKED_ROUTES`·`VIA_STATION_ROUTES`·`PASSAGE_TRIP_ROUTES`·`KTX_LEGS`)를 다시 대조한다. 바꾸는 노선만이 아니라 전체를 본다 — 개편 때 다른 노선의 기점 ID 도 바뀐다. 바뀐 ID 는 새 ID 로 고치고 `RETIRED_STOP_IDS` 에 옛→새를 더한다. 대조는 `uv run bushexa check-stop-ids`(키 필요)로 한다. 결과는 관리자 대시보드 '정류장 ID 점검'에도 보이며, 워커가 주 1회 같은 점검을 한다. 413·543 변형 route_id 는 이 명령이 보지 않으므로 손으로 대조한다. 노선이 서지 않게 된 정류장을 지난 기록 때문에 `ROUTEID` 에 남기면 `STOP_CHECK_UNSERVED` 에 더한다.
+- [ ] TAGO 노선별 경유정류소(`getRouteAcctoThrghSttnList`)로 **추적·시간표·소요 구간의 정류장 ID 전체**(`ROUTEID`·`EXTRA_TRACKED_ROUTES`·`VIA_STATION_ROUTES`·`PASSAGE_TRIP_ROUTES`·`KTX_LEGS`)를 다시 대조한다. 바꾸는 노선만이 아니라 전체를 본다 — 개편 때 다른 노선의 기점 ID 도 바뀐다. 바뀐 ID 는 새 ID 로 고치고 `RETIRED_STOP_IDS` 에 옛→새를 더한다. 대조는 `uv run bushexa check-stop-ids`(키 필요)로 한다. 결과는 관리자 대시보드 '정류장 ID 점검'에도 보이며, 워커가 주 1회 같은 점검을 한다. 노선이 서지 않게 된 정류장을 지난 기록 때문에 `ROUTEID` 에 남기면 `STOP_CHECK_UNSERVED` 에 더한다.
 
 **1단계: 데이터·화면 (한 커밋에)**
 

@@ -96,7 +96,7 @@ def compare(actual, expected, *, targets, route_meta, names=None,
     if not targets <= set(actual):
         return mismatches, []
     seen = {s.node_id for stops in actual.values() for s in stops}
-    # 조회 대상이 아닌 노선(413·543 변형)에만 딸린 정류장은 없는 것이 정상일 수 있어 뺀다.
+    # 조회 대상이 아닌 노선에만 딸린 정류장은 없는 것이 정상일 수 있어 뺀다.
     in_targets = {e.stop_id for e in expected if e.route_id in targets}
     skip = {e.stop_id for e in expected if e.route_id and e.route_id not in targets} - in_targets
     skip |= {stop for _route, stop in unserved} | {r["stop_id"] for r in mismatches}
