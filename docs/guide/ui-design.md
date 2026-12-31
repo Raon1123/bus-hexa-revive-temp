@@ -1,6 +1,6 @@
 ---
 status: living
-last_verified: 2026-09-29 (HEAD 8dc582e)
+last_verified: 2026-12-31 (feat/route-1413-jinmok)
 audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 ---
 
@@ -25,7 +25,7 @@ audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 | 템플릿 | 역할 |
 |---|---|
 | `templates/_base.html` | 공개 셸 — 사이드바(3그룹, `(endpoint, emoji, t(key))` 목록), 탑바 `.lang-switcher`(`?lang=ko|en`), flash, footer. 블록: `title`, `page_title`, `extra_head`, `sidebar_nav`, `sidebar_footer`, `content`, `extra_scripts` |
-| board, busno, running, unist_timetable(+`css/timetable.css`), unist_board, stops, info(+`css/info.css`), busan(+`css/busan.css`; 노포 루트는 실시간 환승표 외에 '시간표로 보는 연계(예상)' 표 — 743·753 UNIST 출발+추정 소요 → 좋은삼정병원앞, 1224 농소 출발+추정 35분, 근처 실시간 차가 있으면 실시간으로 대체, 소요는 cache-refresh 가 하루 1회 통과기록으로 만드는 `data/nopo_leg_profile.json` 실측(요일구분 표본 ≥ `BUSAN_NOPO_REAL_MIN_N`, 시간대 중앙값)을 우선하고 없으면 `constants.BUSAN_NOPO_*` 추정치로 대체, 실측 칸은 '실측' 표시), seoul, ktx(요일별 KTX 연계표, 일본 시각표형 — 열 = 열차, 행 = 역·정류장, 열차 시·종착 시각 굵게, 중간역은 도착 시각·`レ` 통과·`‖` 다른 갈래, 버스는 ① 513 직행 / ② 5001 + 진목회관 환승 두 안을 띠로 나누고 더 나은 안의 UNIST 칸을 초록, 환승 최소 시간 폼 `?ts=&tj=`(기본 5분), 역 이름 열 sticky, 하단에 구간 소요 분포 표(가장 빠른·중앙값·가장 늦은·하위/상위 10%·표본 수, #21 — 요일구분 표본이 `KTX_LEG_SPREAD_MIN_N`(20) 미만인 구간은 중앙값과 표본 수만 보이고 나머지 칸은 '–' 와 안내문, 프로필에 min·max 가 없으면(옛 형식) 그 칸만 '–' 와 재생성 안내)와 울산역 경유 다른 버스 시간표(기점 시각, #20), `css/ktx.css`), `macros/_rail_board.html`(열차 목록: `rail_table` 기본 / `rail_board` 발차 안내판 `?view=board`, `css/rail_board.css`) | `_base` 상속 |
+| board, busno, running, unist_timetable(+`css/timetable.css`), unist_board, stops, info(+`css/info.css`), busan(+`css/busan.css`; 노포 루트는 실시간 환승표 외에 '시간표로 보는 연계(예상)' 표 — 743·753 UNIST 출발+추정 소요 → 좋은삼정병원앞, 1224 농소 출발+추정 35분, 근처 실시간 차가 있으면 실시간으로 대체, 소요는 cache-refresh 가 하루 1회 통과기록으로 만드는 `data/nopo_leg_profile.json` 실측(요일구분 표본 ≥ `BUSAN_NOPO_REAL_MIN_N`, 시간대 중앙값)을 우선하고 없으면 `constants.BUSAN_NOPO_*` 추정치로 대체, 실측 칸은 '실측' 표시), seoul, ktx(요일별 KTX 연계표, 일본 시각표형 — 열 = 열차, 행 = 역·정류장, 열차 시·종착 시각 굵게, 중간역은 도착 시각·`レ` 통과·`‖` 다른 갈래, 버스는 ① 513 직행 / ② 진목회관 환승(UNIST 버스 ↔ 울산역 경유 버스 5001·523·318·314·327·413·543) 두 안을 띠로 나누고 더 나은 안의 UNIST 칸을 초록, ② 의 모든 버스 시각 칸에는 작은 글씨 `ktx-busno` 로 버스 번호를 붙이고(열마다 버스가 달라 행 이름에는 번호를 적지 않는다) 진목회관 도착·출발 두 행은 `ktx-hub` 로 강조, 통과 기록이나 시간표가 없어 뺀 버스는 표 아래에 번호로 알린다(`ktx-excluded`, 일부 편만이면 그 기점을 함께), 환승 최소 시간 폼 `?ts=&tj=`(기본 5분), 역 이름 열 sticky, 하단에 구간 소요 분포 표(가장 빠른·중앙값·가장 늦은·하위/상위 10%·표본 수, #21 — 요일구분 표본이 `KTX_LEG_SPREAD_MIN_N`(20) 미만인 구간은 중앙값과 표본 수만 보이고 나머지 칸은 '–' 와 안내문, 프로필에 min·max 가 없으면(옛 형식) 그 칸만 '–' 와 재생성 안내)와 울산역 경유 다른 버스 시간표(기점 시각, #20 — UNIST 정류장에 서는 방향만, 접힌 제목에 번호와 방면. 분포 표에는 환승 상대의 울산역 ↔ 진목회관 구간 중 표본이 있는 것도 나온다), `css/ktx.css`), `macros/_rail_board.html`(열차 목록: `rail_table` 기본 / `rail_board` 발차 안내판 `?view=board`, `css/rail_board.css`) | `_base` 상속 |
 | `templates/admin/_admin_base.html` | `_base` 상속, 관리자 사이드바 + 로그아웃 POST 폼 + `css/admin.css` |
 | `templates/board_lite.html` | **독립 문서**(상속 없음). `<meta http-equiv="refresh" content="15">`, `<table border=1>`, FIRST/SECOND 는 `*`/`+` 접두 |
 
@@ -70,6 +70,7 @@ audience: 화면·템플릿·CSS·노선도를 수정하는 사람·AI 세션
 | 743 | `#1976D2` | 파랑 |
 | 753 | `#7B1FA2` | 보라 |
 | 1115 | `#F57C00` | 주황 |
+| 1413 | `#00838F` | 청록 |
 
 정의 위치: `static/style.css` 의 `.route-NNN { --route }`, `static/css/timetable.css` 의 `.bus-NNN`, `route_diagram.py` 의 `COLORS`(노선도 카드의 `--route`). 새 노선을 추가하거나 색을 바꾸면 세 곳을 함께 고친다.
 
@@ -135,7 +136,9 @@ PR #6 에서 두 방식을 함께 둔다. 첫 방문에 하나를 무작위로 �
 그리기 규칙과 함정:
 - 모든 구간은 가로·세로·45°(`test_paths_octilinear`). 노드 좌표는 서로 겹치면 안 된다(`test_paths_defined`).
 - 여러 노선이 같은 구간을 지나면 평행 오프셋으로 나란히 그린다. 쌓는 순서는 구간 양 끝에서 갈라지는 방향(`_side_score`)으로 정해 **교차는 정류장 캡슐 안에서만** 생긴다. 경유점에서 교차가 보이면 경유점을 정류장 쪽으로 옮기거나 경로를 나눈다.
-- 이름이 같아도 실제 정차 지점이 다르면 다른 노드: 구영리 `구영`(선바위·우미린·범서파출소 길, 713·753·1115) vs `범서중`(현대2차·우미린2차·범서중 길, 513·743), `태화강역`(1번 정류소, 713·743·753) vs `태화강역광장`(1115).
+- 이름이 같아도 실제 정차 지점이 다르면 다른 노드: 구영리 `구영`(선바위·우미린·범서파출소 길, 713·753·1115·1413. 1413 은 선바위교를 지나지 않아 목록에서 `route_lines.LINE_STOP_LABEL` 로 '구영리 (우미린)') vs `범서중`(현대2차·우미린2차·범서중 길, 513·743), `태화강역`(1번 정류소, 713·743·753) vs `태화강역광장`(1115).
+- 1413 은 공업탑에서 동남쪽의 `수암시장`·`야음시장`·`여천동`을 지나 `울산대교`(라벨 없는 경유점)를 건너 `동구청`·`꽃바위`로 간다.
+- 종점 번호표가 다른 선을 덮으면 `route_diagram._PILL_DX` 로 가로로 민다(지금은 UNIST — KTX 선).
 - 동서·남북 관계는 `test_rough_geography` 가 지킨다. 좌표를 옮기면 그 테스트와 **브라우저 렌더**(라벨·pill·철도 겹침)를 함께 본다. 옛 경로(시행 전)도 따로 렌더해 본다.
 - 상호작용은 `static/js/route_map.js`(노선 강조·정류장 패널·A/B 전환·이벤트). JS 없이도 SVG 는 완성된 그림이고, 전환은 `?view=a|b` 링크로 동작한다.
 

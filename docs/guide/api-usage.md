@@ -1,6 +1,6 @@
 ---
 status: living
-last_verified: 2026-09-29 (feat/busan-routes, TAGO 열차·지하철 추가)
+last_verified: 2026-12-31 (feat/route-1413-jinmok)
 audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진단하는 사람·AI 세션
 ---
 
@@ -33,6 +33,8 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
   - `ROUTEID` — 6개 노선(513/713/743/753/1115/1413) × 2방향 = 12개.
   - `EXTRA_TRACKED_ROUTES` — UNIST 를 지나지 않지만 운행 기록을 모으는 노선(1224·5001 × 2방향). govtrack 은 `TRACKED_ROUTES`(= `ROUTEID` + 이것, 16개)를 추적한다. 게시판·시간표·`/stops` 는 `ROUTEID` 만 본다. 5001(울산역 리무진, TAGO routeid `USB196000455` 울산역→꽃바위 / `USB196000456` 꽃바위→울산역)은 UNIST 에 서지 않고 양방향 모두 진목회관에 선다 — `/ktx` ② 안.
   - `VIA_STATION_ROUTES` — 울산역을 지나면서 진목회관·사연에 서는 523·318·314·327·413·543(10개 route_id, 조사: [04-route-1413-and-jinmok-transfer](../busan-routes/04-route-1413-and-jinmok-transfer.md), 이슈 #20·#43). 시간표만 노선 단위로 수집하고 TAGO 위치는 쫓지 않는다(`TRACKED_ROUTES` 밖 — 호출 1회가 노선 한 방향이라). 표출은 UNIST 정류장(`UNIST_STOP_IDS`)에 서는 방향만 한다. `/running` 선택 목록(`public_running_routes()`)에는 이 버스들이 없고 5001 양방향도 빠진다. CLI `debug-running` 은 `TRACKED_ROUTES` 전체. 순환 413·543 은 BIS 방향 3 한 줄(`VIA_STATION_LOOP_BUSES`)인데 서로 다른 운행편이 섞여 있어, 시간표 크롤러가 XML `<CLASS>`(`TimetableRow.route_class`)로 나눠 `VIA_STATION_CLASSES` 의 키별로 적는다(`timetable_crawl.tabulate_day`). 표에 없는 CLASS 는 버리고 (노선, CLASS)마다 한 번 경고, CLASS 태그가 없으면 그 노선은 실패(기존 파일 보존), 그날 없는 편은 빈 목록. "율리 (석남사행)" 처럼 공백이 든 키가 있어 `get_timetable` 은 같은 키를 먼저 찾는다. 새 노선만 받으려면 `bushexa crawl-timetable --only 523 318 …`. TAGO `getSttnThrghRouteList` 는 울산에서 `nodeId` 필터가 듣지 않아(시 전체 527개 노선 반환) 노선별 `getRouteAcctoThrghSttnList` 로 정류장을 대조한다.
+  - **BIS 방향 번호 ↔ route_id:** 작은 route_id 가 방향 1 이다. TAGO 노선 목록의 첫차·막차가 BIS 방향별 첫차·막차와 모두 같음을 1413·523·318·314·5001 에서 확인했다(2026-12-31, #43).
+  - **정류장 ID 는 노선 개편 때 바뀐다.** 2026-12-31 TAGO 경유정류소 대조에서 꽃바위(기점) `194019014`→`199000122`, 삼남(기점) `196015417`→`199000127`, 삼남(종점) `196015418`→`199000128`. 옛 ID 를 두면 기점·종점 통과가 기록되지 않는다. 지난 기록은 옛 ID 로 남아 있어 `RETIRED_STOP_IDS` 로 바꿔 읽는다(`services/leg_profile`, `domain/running`).
   - `EXTRA_TIMETABLE_BUSES` — ROUTEID 밖이지만 울산 BIS 시간표를 받는 노선(5001·1224). 5001: 방향 1(작은 routeid)=울산역 기점, 2=꽃바위 기점. 1224: 방향 1(195000247)=농소 기점(노포 방면, 첫차 04:40), 2(195000248)=노포 기점(첫차 06:14) — TAGO 노선 목록의 기·종점과 대조 확인(2026-09-30). 시간표 시각은 **기점 출발**이라 좋은삼정병원앞 통과 시각이 아니다(실시간은 arrival 캐시). 울산역발은 자정 `00:00` 막차가 있다(운행일 24:00 으로 정렬).
   - `SERACH_STOPS` — 도착정보 폴링 정류장 18개(철자 `SERACH` 는 원본 유지, 고치지 말 것).
   - `PASSAGE_STOPS`(고정점 5)·`PASSAGE_AUX_STOPS`(앞쪽 보조 3) — 통과 기록을 만드는 정류장. `SERACH_STOPS` 밖의 6곳(`PASSAGE_EXTRA_STOPS`)은 30초가 지난 arrival 사이클에만 끼워 부르고(실제 간격은 30~40초) 01~05시에는 부르지 않는다. `/stops` 에는 나오지 않는다.
@@ -94,6 +96,23 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
   - `ParseError` 는 폴백을 **발동하지 않는다**.
 - **CachedArrivalClient** (`cached_arrival.py`): `fetch_arrivals` 드롭인. `bus_arrival_cache` 만 읽고 `last_fetched_at` 으로 신선도를 제공한다. `services/board_support.arrival_client()` 가 모든 공개 화면에 배선하며, `ARRIVAL_CACHE_MAX_AGE_SECONDS`(180초, 관리자가 폴링 주기를 늘리면 주기의 3배)보다 오래된 스냅샷은 도착정보로 내지 않는다.
 
+### 2.3 정류장 통과 수집 (`stop_passage`)
+
+울산 도착정보는 **호출 1회 = 정류장 한 곳의 모든 노선**이다. 그래서 울산역 경유 버스는 노선별 위치(TAGO)를 쫓지 않고 환승 고정점인 진목회관·울산역 정류장을 본다(명세 [04](../busan-routes/04-route-1413-and-jinmok-transfer.md) §3.0). 판정 수치는 2026-12-31 의 짧은 관측에 기댄 잠정값이며 `constants.PASSAGE_*` 에 있다.
+
+| 항목 | 내용 |
+|---|---|
+| 판정 (`crawler/stop_passage`) | (정류장, route_id, 차량)이 **성공한** 응답에서 2번 연속 안 보이고 마지막에 남은 정류장이 1 이하였으면 통과. 시각은 처음 안 보인 응답의 시각 |
+| 실패·공백 | 실패한 호출은 판정기에 넣지 않는다. 성공 응답이 120초 넘게 끊기면 그 정류장 상태를 버린다. 따라서 **도착 수집 주기를 120초 이상으로 두면 통과가 하나도 기록되지 않는다** |
+| 중복 | 같은 (정류장, route_id, 차량)은 10분 안에 다시 적지 않는다 |
+| 저장 | 테이블 `stop_passage`(노선을 가리지 않음). `bus_timelog` 와 섞지 않는다 |
+| 정확도 관측 | TAGO 로 확인된 통과 13건 중 11건 검출, 시각차 -71~+29초(중앙 -11초). 25분치 표본이라 참고값이다. 놓친 2건은 UNIST 기점을 막 떠난 713 이라 UNIST → 진목회관 구간은 TAGO 기록으로 잰다 |
+| 응답의 한계 | 노선(route_id)마다 가장 가까운 차 한 대만 나온다. 남은 정류장 0 = 바로 앞 정류장(차 순번 = 정류장 순번 - 1 - `PREVSTOPCNT`) |
+
+**편 맞추기**(`domain/trip_match`): 그 운행에서 가장 먼저 본 관측과 통과 시각으로 기점 출발을 역산해 시간표의 가장 가까운 편에 맞춘다. 첫 관측이 기점~진목회관 구간의 **75% 이상 앞**일 때만 쓰고, 다음 편과의 차이의 절반보다 멀거나(애매) `KTX_TRIP_MAX_DIFF_MIN`(20분, 잠정)보다 멀면 버린다. 진목회관에서는 너무 늦게 처음 보이는 명촌발 523·318, 덕하발 543 을 위해 앞쪽 보조 정류장 3곳을 둔다(농수산물도매시장앞은 명촌발 327 도 지난다).
+
+확인하지 못한 것: 413·543 변형 편이 변형 route_id 로 나오는지(본선 ID 로 올 때를 대비해 `PASSAGE_ROUTE_ALIASES` 가 있다), 75% 조건이 운영에서 노선마다 충분히 충족되는지(짧은 관측에서는 523 삼남·318 명촌에서만 확인). 배포 뒤 `/admin/rail` 의 버스 상태표와 표본 수로 확인한다.
+
 ## 3. 호출량 전략
 
 | 호출자 | 사이클당 | 주기 | 가동 | 일일 추정 |
@@ -102,7 +121,7 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
 | arrival → 울산 도착정보 | 18(정류장, 좋은삼정병원앞 포함) + 통과 기록용 6곳(30초 간격, 01~05시 휴식, 하루 최대 14,400, 3개씩 동시), 기본 순차 | 사이클 후 7s 휴식 | **24h(야간 휴식 없음)** | 호출당 1.2~1.5s 관측 → 약 50k. `FETCH_WORKERS=4` 면 110k+ |
 | govtrack 폴백 → 울산 | 노선의 추적 정류장 수만큼(8s 캐시로 중복 제거) | TAGO 장애 시 | — | 가변 |
 | cache-refresh → 특일정보 | 2(이번 달·다음 달) | 부팅 + 하루 1회 | — | ≈ 4 |
-| cache-refresh → 울산 시간표 | 13노선(UNIST 6 + 수집 전용 7) × 3요일 × 페이지 | 하루 1회(02~03시) | — | 39 이상 + 수동 재크롤 |
+| cache-refresh → 울산 시간표 | 14노선(UNIST 6 + 수집 전용 8) × 3요일 × 페이지 | 하루 1회(02~03시) | — | 42 이상 + 수동 재크롤 |
 | cache-refresh → TAGO 열차정보 | 7구간(울산→부산·서울·수서, 부산·서울·수서→울산(/ktx 오는 편), 태화강→부전) × 14일 + 정차역 후보 41역(울산→서울 10·수서 8, 서울·수서→울산 같은 역 거꾸로, 부전 5) × (가까운 3일 + 요일구분별 첫 날짜, 보통 4~5일) | 하루 1회(02~03시) + 부팅 시 그날 미성공이면 | — | ≈ 300 (+부팅 300) |
 | cache-refresh → TAGO 지하철정보 | 3역 × 3요일구분 (페이지 1) | 위와 같음 | — | ≈ 9 (+부팅 9) |
 
@@ -120,6 +139,7 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
 |---|---|---|
 | 이중 인코딩된 serviceKey → `SERVICE_KEY_IS_NOT_REGISTERED` 가 200 으로 옴 | 해결 | `_http.get_with_service_key` 의 unquote |
 | charset 없는 XML 한글 깨짐 | 해결 | bytes 파싱 |
+| 노선 개편으로 정류장 ID 가 바뀜(2026-12-31 확인: 꽃바위·삼남) | 대응 | `constants` 를 새 ID 로 바꾸고 옛 기록은 `RETIRED_STOP_IDS` 로 읽는다. 노선 추가·변경 때 TAGO 경유정류소로 다시 대조(change-playbooks §1) |
 | TAGO 단건 dict / 빈 `items:""` | 해결 | `_items_as_list`, 픽스처 `busloc_single_dict.json` |
 | TAGO `99 가용한 세션이 존재하지 않습니다 (30/30)` (2026-09-29 관측, 순차 호출 중에도 발생) | 관찰 중 | 울산 폴백으로 흡수. 병렬 fetch 승격 전 이 오류 빈도를 기준선으로 기록할 것 |
 | 울산 응답 지연·무응답(10~15s read timeout, 6월·9월 관측) | 완화 | timeout 15s 설정화([PM-012](../refactor/postmortems/PM-012-ulsan-api-timeout-10s.md)), 노선·정류장 단위 격리 |

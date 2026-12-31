@@ -1,6 +1,6 @@
 ---
 status: living
-last_verified: 2026-09-29 (HEAD 8dc582e)
+last_verified: 2026-12-31 (feat/route-1413-jinmok)
 audience: 이 저장소에서 작업하는 사람·AI 세션
 ---
 
@@ -14,7 +14,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 
 ```text
  울산 BIS API ─┐                        ┌─> bus_arrival_cache (SQLite) ──┐
- 국토부 TAGO ──┤  worker-arrival (7s) ──┘                                 │
+ 국토부 TAGO ──┤  worker-arrival (7s) ──┴─> stop_passage (SQLite) ───────┤
                │  worker-govtrack (15s) ─> bus_timelog (SQLite) + logs.tsv├─> web (gunicorn) ─> 브라우저
  특일정보 API ─┤  worker-cache-refresh ──> holiday_cache.json,            │     (HTMX 폴링 / /lite)
  울산 시간표 ──┤   (하루 1회 02~03시)      data/timetable/*.json ─────────┤
@@ -53,7 +53,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `time_utils.py` | `KST`, `Clock`/`KSTClock`, `get_weekday`(0 평일·1 토·2 일/공휴일) |
 | `logging_setup.py` | KST 포매터 + 역할별 로테이팅 로그 |
 | `api_clients/` | 외부 API 어댑터 — `_http`, `ulsan_bis`, `tago`, `holiday`, `composite_location`, `cached_arrival`, `errors` |
-| `db/` | `connection`(SQLite WAL·busy_timeout 5000), `schema`, `repo`(`BusLogRepo` — day 필터는 `idx >= 'YYYYMMDD_' AND idx < 'YYYYMMDD`'` 범위식이라 `(route_id, idx)` 인덱스를 탄다. LIKE 는 대소문자 비구분이라 못 탐), `repo_arrival` |
+| `db/` | `connection`(SQLite WAL·busy_timeout 5000), `schema`, `repo_passage`(정류장 통과 기록), `repo`(`BusLogRepo` — day 필터는 `idx >= 'YYYYMMDD_' AND idx < 'YYYYMMDD`'` 범위식이라 `(route_id, idx)` 인덱스를 탄다. LIKE 는 대소문자 비구분이라 못 탐), `repo_arrival` |
 | `crawler/` | `daemon`, `recorder`, `state`, `arrival_poller`, `stop_passage`(통과 판정기, 순수), `cache_refresh`, `timetable_crawl`, `parsers` |
 | `data/` | `constants.py`(정적 노선·정류장 메타), `timetable.py`(시간표 로드·검증·캐시) |
 | `domain/` | **순수 뷰모델 빌더** — board, board_decoy(자동 브라우저용 교란 출발 게시판, §6), busno, stops, running, unist_board, unist_timetable, busan, seoul, rail_board(발차 안내판·정차역 띠), rail_match(동해선 시각 매칭), trip_match(통과 기록의 차를 시간표 편에 맞춤). client·clock 주입 |
