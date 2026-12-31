@@ -16,10 +16,12 @@ from bushexa.data.constants import (
     ROUTEID,
     STOP_IDS,
     TRACKED_ROUTES,
+    VIA_STATION_CLASSES,
     VIA_STATION_ROUTES,
     public_running_routes,
     serves_unist,
 )
+from bushexa.data.timetable import get_timetable
 from bushexa.services.leg_profile import Passage, build_leg_profile
 
 _TIMETABLE_DIR = Path(__file__).resolve().parents[2] / "data" / "timetable"
@@ -91,3 +93,28 @@ def test_loop_origin_station_legs_allow_240_minutes():
     assert legs["t413_origin_station"]["by_day"]["0"]["all"]["p50"] == 200
     assert legs["t543_origin_station"]["by_day"] == {}
     assert legs["t523_origin_station"]["by_day"] == {}
+
+
+def test_loop_class_keys_match_mainline_and_stored_timetables():
+    """CLASS 0(본선 순환)의 키는 추적 노선의 시간표 키와 같고, 저장 파일은 요일마다 모든 운행편 키를 가진다
+    (평일에만 있는 구언양은 토·일/공휴일에 빈 목록). 편수는 명세 §1.3 의 평일 값과 같다."""
+    origin = {meta[0]: meta[2] for meta in VIA_STATION_ROUTES.values() if meta[0] in VIA_STATION_CLASSES}
+    assert {bus: rows[0][:2] for bus, rows in VIA_STATION_CLASSES.items()} == {
+        bus: ("0", key) for bus, key in origin.items()}
+    weekday_counts = {"413": [15, 5, 4, 3, 4, 1], "543": [21, 3, 3]}
+    for bus, rows in VIA_STATION_CLASSES.items():
+        data = json.loads((_TIMETABLE_DIR / f"{bus}.json").read_text(encoding="utf-8"))
+        keys = [key for _cls, key, _label, _unist in rows]
+        assert [len(data["0"][k]) for k in keys] == weekday_counts[bus]
+        for day in ("0", "1", "2"):
+            assert list(data[day]) == keys
+            assert [k for k in keys if not data[day][k]] == (["구언양"] if bus == "413" and day != "0" else [])
+
+
+def test_provider_reads_spaced_loop_keys_exactly():
+    """"율리 (석남사행)" 같은 공백이 든 키를 첫 단어("율리")로 줄여 읽지 않고, 라벨이 붙은 옛 표기는 첫 단어로 읽는다."""
+    main = get_timetable("413", 0, "율리", dir=_TIMETABLE_DIR)
+    variant = get_timetable("413", 0, "율리 (석남사행)", dir=_TIMETABLE_DIR)
+    assert variant[0] == "19:30" and main[0] == "05:30"
+    assert get_timetable("513", 0, "삼남 (시내방향)", dir=_TIMETABLE_DIR) == get_timetable(
+        "513", 0, "삼남", dir=_TIMETABLE_DIR)

@@ -30,6 +30,7 @@ from bushexa.data.constants import (
     EXTRA_TIMETABLE_BUSES,
     EXTRA_TRACKED_ROUTES,
     ROUTEID,
+    VIA_STATION_CLASSES,
     VIA_STATION_LOOP_BUSES,
     VIA_STATION_ROUTES,
 )
@@ -119,6 +120,40 @@ def _busno_directions() -> dict[str, list[tuple[str, str, int]]]:
     return result
 
 
+def tabulate_day(busno: str, route_info, rows, *, warned: set | None = None) -> dict[str, list[str]]:
+    """한 노선·하루의 시간표 행 → ``{시간표 키: ["HH:MM", …]}``. ``route_info`` 는 ``_busno_directions`` 값.
+
+    순환 노선(``VIA_STATION_CLASSES``)은 방향 3 행을 CLASS 로 나눈다. 그날 아는 운행편이 하나라도 있으면
+    모든 키를 두고 없는 편은 빈 목록([] = 그날 운행 없음)으로 적는다. 표에 없는 CLASS 는 어느 키에도 넣지 않고
+    (노선, CLASS)마다 한 번 경고한다. CLASS 가 없으면 ValueError — 호출자가 그 노선을 실패 처리한다.
+    """
+    out: dict[str, list[str]] = {}
+    classes = VIA_STATION_CLASSES.get(busno)
+    if classes is None:
+        for row in rows:
+            for (_rid, departure, route_direction) in route_info:
+                if row.direction == route_direction:
+                    out.setdefault(departure, []).append(row.time)
+        return out
+
+    warned = set() if warned is None else warned
+    keys = {cls: key for cls, key, _label, _unist in classes}
+    directions = {direction for _rid, _dep, direction in route_info}
+    for row in rows:
+        if row.direction not in directions:
+            continue
+        if row.route_class is None:
+            raise ValueError(f"노선 {busno} 시간표 행에 CLASS 가 없음(운행편을 가를 수 없음): {row.time}")
+        key = keys.get(row.route_class)
+        if key is None:
+            if (busno, row.route_class) not in warned:
+                warned.add((busno, row.route_class))
+                logger.warning("모르는 CLASS 는 시간표에서 제외: 노선 %s CLASS %s", busno, row.route_class)
+            continue
+        out.setdefault(key, []).append(row.time)
+    return {key: out.get(key, []) for key in keys.values()} if out else {}
+
+
 def crawl_all_timetables(client, *, vacation: bool = False, out_dir=None,
                          on_progress=None, days=(0, 1, 2), attempts: int = 3,
                          only=None, sleep=_time.sleep) -> dict[str, Path]:
@@ -134,6 +169,7 @@ def crawl_all_timetables(client, *, vacation: bool = False, out_dir=None,
     directions = _busno_directions()
     written: dict[str, Path] = {}
     failed: dict[str, Exception] = {}
+    warned: set = set()   # 모르는 CLASS 경고는 (노선, CLASS)마다 한 번
 
     for busno, route_info in directions.items():
         if only is not None and busno not in only:   # 일부 노선만 갱신(새 노선 추가 때 기존 파일을 건드리지 않는다)
@@ -141,19 +177,15 @@ def crawl_all_timetables(client, *, vacation: bool = False, out_dir=None,
         table: dict[str, dict[str, list[str]]] = {}
         try:
             for week in days:
-                table[str(week)] = {}
                 tt_rows = crawl_route_day(client, busno, week + offset,
                                           on_progress=on_progress, attempts=attempts, sleep=sleep)
-                for row in tt_rows:
-                    for (_rid, departure, route_direction) in route_info:
-                        if row.direction == route_direction:
-                            table[str(week)].setdefault(departure, []).append(row.time)
+                table[str(week)] = tabulate_day(busno, route_info, tt_rows, warned=warned)
         except Exception as exc:  # 노선 격리 — 로그 필수(ADR-013: silent swallow 금지)
             logger.error("시간표 수집 실패 — 노선 %s 건너뜀(기존 파일 보존): %s",
                          busno, exc, exc_info=True)
             failed[busno] = exc
             continue
-        if not any(table.values()):
+        if not any(times for day in table.values() for times in day.values()):
             # 전 요일 0행 — 클라이언트의 오류 검사를 통과한 알 수 없는 오류 형태(또는 빈
             # 페이지)일 가능성이 높다. 운행 중 노선이 전 요일 무시간표일 수는 없으므로
             # 빈 데이터로 기존 파일을 덮어쓰지 않고 실패로 집계한다(2026-06-05 리뷰).

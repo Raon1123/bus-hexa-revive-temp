@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 import pytest
 import requests
@@ -28,8 +29,8 @@ class FakeTimetableClient:
     def fetch_timetable_page(self, route_no, day_of_week, *, page=1, rows=50):
         self.requested.append((str(route_no), day_of_week, page))
         if page == 1:
-            # 순환 노선(413·543)은 BIS 방향 3 — 방향 1 행을 방향 3 으로도 내려 준다(다른 노선은 무시).
-            loop_rows = ([TimetableRow(r.time, 3) for r in self._rows if r.direction == 1]
+            # 순환 노선(413·543)은 BIS 방향 3 — 방향 1 행을 본선 순환(CLASS 0) 방향 3 으로도 내려 준다(다른 노선은 무시).
+            loop_rows = ([TimetableRow(r.time, 3, "0") for r in self._rows if r.direction == 1]
                          if str(route_no) in ("413", "543") else [])
             return list(self._rows) + loop_rows, self._total
         return [], self._total
@@ -214,3 +215,76 @@ def test_crawl_all_timetables_only_limits_buses(tmp_path):
     written = crawl_all_timetables(client, out_dir=tmp_path, only={"523"}, sleep=lambda s: None)
     assert set(written) == {"523"}
     assert {p.name for p in tmp_path.iterdir()} == {"523.json"}
+
+
+# ── 순환 노선(413·543)의 운행편(CLASS) 분리 ─────────────────────────────────
+
+class ClassClient:
+    """요일별 (방향, CLASS, 시각) 행을 한 페이지로 돌려주는 시간표 client 대역."""
+
+    def __init__(self, by_day):
+        self._by_day = by_day
+
+    def fetch_timetable_page(self, route_no, day_of_week, *, page=1, rows=50):
+        out = [TimetableRow(t, d, c) for d, c, t in self._by_day.get(day_of_week, [])]
+        return out, len(out)
+
+
+def _capture_crawl_log():
+    """``bushexa`` 로거는 propagate=False 라 caplog 대신 핸들러를 직접 단다. (기록 목록, 해제 함수)."""
+    records: list[logging.LogRecord] = []
+    handler = logging.Handler()
+    handler.emit = records.append
+    log = logging.getLogger("bushexa.crawler.timetable_crawl")
+    log.addHandler(handler)
+    return records, lambda: log.removeHandler(handler)
+
+
+def test_loop_rows_are_split_by_class_and_absent_runs_are_empty_lists(tmp_path):
+    """413 방향 3 은 CLASS 마다 다른 시간표 키로 적히고(석남사 05:20 이 율리 05:20 이 되지 않게), 그날 없는 편
+    (토요일 구언양)은 빈 목록으로 남아 '파일·키 없음'과 구별된다."""
+    client = ClassClient({
+        0: [(3, "0", "05:30"), (3, "1", "19:30"), (3, "2", "05:20"), (3, "3", "04:40"), (3, "4", "21:10"),
+            (3, "5", "04:50")],
+        1: [(3, "0", "05:30")],
+        2: [(3, "0", "05:40")],
+    })
+    crawl_all_timetables(client, out_dir=tmp_path, only={"413"})
+    data = json.loads((tmp_path / "413.json").read_text(encoding="utf-8"))
+    assert data["0"] == {"율리": ["05:30"], "율리 (석남사행)": ["19:30"], "석남사": ["05:20"], "울산역": ["04:40"],
+                         "석남사 (울산역행)": ["21:10"], "구언양": ["04:50"]}
+    assert data["1"] == {"율리": ["05:30"], "율리 (석남사행)": [], "석남사": [], "울산역": [],
+                         "석남사 (울산역행)": [], "구언양": []}
+
+
+def test_unknown_class_is_left_out_and_warned_once(tmp_path):
+    """표에 없는 CLASS 는 어느 시간표 키에도 섞지 않고, 요일이 여럿이어도 노선·CLASS 당 경고는 한 번이다."""
+    rows = [(3, "0", "05:30"), (3, "9", "07:00"), (3, "9", "08:00")]
+    records, detach = _capture_crawl_log()
+    try:
+        crawl_all_timetables(ClassClient({0: rows, 1: rows, 2: rows}), out_dir=tmp_path, only={"543"})
+    finally:
+        detach()
+    data = json.loads((tmp_path / "543.json").read_text(encoding="utf-8"))
+    assert data["0"] == {"덕하": ["05:30"], "덕하 (양우내안애행)": [], "양우내안애": []}
+    warnings = [r.getMessage() for r in records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1 and "543" in warnings[0] and "CLASS 9" in warnings[0]
+
+
+def test_loop_row_without_class_fails_route_and_keeps_file(tmp_path):
+    """순환 노선 행에 CLASS 가 없으면 운행편을 가를 수 없으므로 실패로 처리하고 기존 파일을 보존한다."""
+    existing = tmp_path / "413.json"
+    existing.write_text('{"sentinel": true}', encoding="utf-8")
+    client = ClassClient({d: [(3, "0", "05:30"), (3, None, "06:00")] for d in (0, 1, 2)})
+    with pytest.raises(TimetableCrawlError) as exc_info:
+        crawl_all_timetables(client, out_dir=tmp_path, only={"413"})
+    assert set(exc_info.value.failed) == {"413"}
+    assert json.loads(existing.read_text(encoding="utf-8")) == {"sentinel": True}
+
+
+def test_non_loop_route_ignores_class(tmp_path):
+    """순환이 아닌 노선은 CLASS 가 없거나 섞여 있어도 지금처럼 방향만으로 나눈다."""
+    client = ClassClient({d: [(1, None, "05:30"), (2, "7", "06:00"), (3, "1", "05:00")] for d in (0, 1, 2)})
+    crawl_all_timetables(client, out_dir=tmp_path, only={"713"})
+    data = json.loads((tmp_path / "713.json").read_text(encoding="utf-8"))
+    assert data["0"] == {"명촌": ["05:30"], "UNIST": ["06:00"]}

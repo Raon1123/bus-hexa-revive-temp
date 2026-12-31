@@ -155,3 +155,13 @@ def test_arrival_error_body_logs_and_returns_empty():
 
     assert result == []
     assert records, "오류 응답은 로그로 남아야 한다(silent swallow 금지)"
+
+
+def test_parse_timetable_reads_class_tag():
+    """<CLASS> 원문이 route_class 로 오고, 태그가 없는 행은 None 이다(순환 노선 운행편 구분)."""
+    xml = ("<tableInfo><list>"
+           "<row><DIRECTION>3</DIRECTION><CLASS>5</CLASS><TIME>0450</TIME></row>"
+           "<row><DIRECTION>1</DIRECTION><TIME>0530</TIME></row>"
+           "</list></tableInfo>")
+    assert [(r.time, r.direction, r.route_class) for r in parse_timetable(xml)] == [
+        ("04:50", 3, "5"), ("05:30", 1, None)]

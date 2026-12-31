@@ -36,6 +36,7 @@ class Arrival:
 class TimetableRow:
     time: str  # "HH:MM"
     direction: int
+    route_class: str | None = None  # <CLASS> 원문(운행편 구분). 태그가 없으면 None
 
 
 def _soup(xml: str | bytes) -> BeautifulSoup:
@@ -93,7 +94,7 @@ def parse_arrivals(xml_text: str | bytes) -> list[Arrival]:
 
 
 def parse_timetable(xml_text: str | bytes) -> list[TimetableRow]:
-    """시간표 XML → TimetableRow 목록. time "HHMM"→"HH:MM", direction은 int."""
+    """시간표 XML → TimetableRow 목록. time "HHMM"→"HH:MM", direction은 int, route_class 는 CLASS 원문."""
     out: list[TimetableRow] = []
     for row in _soup(xml_text).find_all("row"):
         t = row.find("time")
@@ -107,7 +108,10 @@ def parse_timetable(xml_text: str | bytes) -> list[TimetableRow]:
             direction = int(d.text.strip())
         except ValueError as exc:
             raise ParseError(f"direction이 정수가 아님: {d.text!r}") from exc
-        out.append(TimetableRow(time=hhmm, direction=direction))
+        # BIS 필드명 CLASS(html.parser 라 소문자). class 속성이 아니라 이름이 class 인 태그를 찾는다.
+        c = row.find("class")
+        route_class = c.text.strip() if c is not None else None
+        out.append(TimetableRow(time=hhmm, direction=direction, route_class=route_class or None))
     return out
 
 

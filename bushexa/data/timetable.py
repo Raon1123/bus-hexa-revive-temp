@@ -74,11 +74,12 @@ def _route_path(bus_number, base: Path | None) -> Path:
 def get_timetable(bus_number, weekday: int, departure: str, *, dir: Path | None = None) -> list[str]:
     """``{busno}.json``에서 weekday·departure에 해당하는 "HH:MM" 목록을 반환.
 
+    departure 와 같은 키가 있으면 그 키를 쓴다(순환 노선의 "율리 (석남사행)" 처럼 공백이 든 키). 없으면
+    첫 단어로 찾는다("삼남 (시내방향)" → "삼남").
     mtime_ns + size 서명 기반 캐시를 사용한다. 파일이 atomic_write_json(os.replace)으로
     교체되면 서명이 변해 자동 무효화된다. FileNotFoundError는 os.stat 단계에서 발생해
     호출자 계약(파일 없으면 예외)을 유지한다.
     """
-    departure = departure.split()[0]
     path_str = os.path.abspath(_route_path(bus_number, dir))
 
     # os.stat은 파일 부재 시 FileNotFoundError를 발생시켜 호출자 계약을 유지한다.
@@ -89,7 +90,7 @@ def get_timetable(bus_number, weekday: int, departure: str, *, dir: Path | None 
         entry = _cache.get(path_str)
         if entry is not None and (entry.mtime_ns, entry.size) == sig:
             # 캐시 히트 — 파일 I/O 없이 반환 (list() 복사로 캐시 내부 보호)
-            return list(entry.data[str(weekday)][departure])
+            return _times(entry.data, weekday, departure)
 
     # 캐시 미스 또는 무효화 — 재로드
     with open(path_str, "r", encoding="utf-8") as f:
@@ -98,7 +99,12 @@ def get_timetable(bus_number, weekday: int, departure: str, *, dir: Path | None 
     with _cache_lock:
         _cache[path_str] = _CacheEntry(mtime_ns=sig[0], size=sig[1], data=data)
 
-    return list(data[str(weekday)][departure])
+    return _times(data, weekday, departure)
+
+
+def _times(data: dict, weekday: int, departure: str) -> list[str]:
+    day = data[str(weekday)]
+    return list(day[departure if departure in day else departure.split()[0]])
 
 
 def get_busroute_info() -> tuple[list[str], dict[str, list[str]]]:
