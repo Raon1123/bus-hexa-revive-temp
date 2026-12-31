@@ -86,6 +86,9 @@ class AppConfig:
     # gunicorn 접근 로그를 log_dir/access-YYYY-MM-DD.log 에도 쓰고 이 일수만큼 보관한다(IP 포함).
     # 0 이하면 파일로 쓰지 않는다(컨테이너 stdout 에는 그대로 나간다). logging_setup.attach_access_file.
     access_log_days: int = 14
+    # 앞단 프록시가 쓴 X-Forwarded-For 를 접속자 주소로 쓴다. 앞단이 그 헤더를 덮어쓸 때만 켠다
+    # (docker/supervisord.conf 가 켠다. 앞단 없이 켜면 접속자가 자기 주소를 속일 수 있다). ADR-015.
+    trust_proxy: bool = False
 
     @classmethod
     def from_env(
@@ -170,4 +173,5 @@ class AppConfig:
             session_cookie_secure=session_cookie_secure,
             scrape_decoy=scrape_decoy,
             access_log_days=access_log_days,
+            trust_proxy=environ.get("BUSHEXA_TRUST_PROXY", "").strip().lower() in {"1", "true", "yes", "on"},
         )

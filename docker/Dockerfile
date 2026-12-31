@@ -38,9 +38,10 @@ RUN uv sync --frozen --no-dev --all-extras --no-install-project
 FROM python:3.12-slim-bookworm AS runtime
 
 # curl: compose 헬스체크용. ca-certificates: 외부 HTTPS 호출용.
-# supervisor: 단일 컨테이너에서 web+worker 2개를 함께 구동(docker/supervisord.conf).
+# supervisor: 단일 컨테이너에서 nginx+web+worker 3개를 함께 구동(docker/supervisord.conf).
+# nginx: 앞단 요청 제한·느린 연결 처리(docker/nginx.conf, ADR-015).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        curl ca-certificates supervisor \
+        curl ca-certificates supervisor nginx \
     && rm -rf /var/lib/apt/lists/*
 
 ENV TZ=Asia/Seoul \
@@ -56,7 +57,7 @@ WORKDIR /app
 COPY --from=builder /app/.venv /app/.venv
 
 # supervisord 설정(거의 안 바뀜)만 굽는다 — 단일 컨테이너 통합 구동용.
-COPY docker/supervisord.conf /app/docker/supervisord.conf
+COPY docker/supervisord.conf docker/nginx.conf docker/start-nginx.sh /app/docker/
 
 EXPOSE 8000
 

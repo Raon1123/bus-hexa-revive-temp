@@ -6,7 +6,7 @@
 - **대상 노선**: 513 · 713 · 743 · 753 · 1115 · 1413 (UNIST 경유)
 - **데이터 소스**: 울산광역시 BIS / 국토교통부 TAGO 공용 API
 - **스택**: Python 3.12 · Flask 3 · HTMX · SQLite (단일 백엔드) · 단일 컨테이너(supervisord)
-- **상태**: 운영 중 (2026-12-31 기준 테스트 1208 passed, 3 skipped)
+- **상태**: 운영 중 (2026-12-31 기준 테스트 1214 passed, 3 skipped)
 
 ---
 
@@ -190,6 +190,7 @@ cp .env.example .env
 | `BUSHEXA_LOG_LEVEL` | — | 로그 레벨 (기본 `INFO`) |
 | `BUSHEXA_LOG_DIR` | — | 로그 파일 디렉터리 (기본 `logs/`) |
 | `BUSHEXA_ACCESS_LOG_DAYS` | — | gunicorn 접근 로그 파일 `logs/access-YYYY-MM-DD.log`(IP·User-Agent 포함) 보관 일수 (기본 14, `0` 이면 파일로 쓰지 않음, 정수가 아니면 기동 실패) |
+| `BUSHEXA_RATE_LIMIT` | — | 앞단 nginx 의 주소별 요청 제한(초당 20회). `log`(기본)는 `logs/ratelimit.log` 에 기록만, `on` 은 429 로 거절 |
 | `BUSHEXA_SCRAPE_DECOY` | — | 자동 브라우저·AI 에이전트 UA 에 교란 출발 게시판 (기본 켬, `0`/`false`/`no`/`off` 면 끔) |
 | `BUSHEXA_ARRIVAL_POLL_SECONDS` | — | arrival 워커의 울산 API 폴링 주기(초, 기본 7) |
 
@@ -223,7 +224,7 @@ docker compose -f docker/compose.yaml -f docker/compose.dev.yaml up
 ## Docker 배포
 
 운영 배포는 **단일 컨테이너**(`app`) 모델입니다. 한 컨테이너 안에서 `supervisord` 가
-web + 3개 워커를 함께 구동하고, 저장소는 **SQLite 단일 백엔드**(postgres 제거됨)입니다.
+nginx + web + 3개 워커를 함께 구동하고, 저장소는 **SQLite 단일 백엔드**(postgres 제거됨)입니다.
 **호스트 포트 8017 → 컨테이너 포트 8000** (bushexa CLI 기본값) 으로 매핑됩니다.
 
 - canonical(podman): 루트의 `compose.podman.yaml`
@@ -264,7 +265,8 @@ docker compose -f docker/compose.yaml down
 
 | program | 역할 | 비고 |
 |---|---|---|
-| `web` | Flask 웹 서버 (gunicorn) | 8017 → 8000 |
+| `nginx` | 주소별 요청 제한, 느린 연결 처리 ([ADR-015](docs/refactor/architecture/ADR-015-front-rate-limit.md)) | 8017 → 8000 |
+| `web` | Flask 웹 서버 (gunicorn) | 컨테이너 안 127.0.0.1:8001 |
 | `worker-govtrack` | govtrack 크롤 데몬 (`crawl-loop`) | autorestart |
 | `worker-arrival` | 도착정보 폴러 (`arrival-loop`) — 울산 API를 매 N초 폴링해 SQLite `bus_arrival_cache` 에 저장하고 정류장 통과를 `stop_passage` 에 기록 | autorestart |
 | `worker-cache-refresh` | 공휴일·시간표·철도 갱신, 정류장 ID 점검 (`cache-refresh-loop`) | autorestart |

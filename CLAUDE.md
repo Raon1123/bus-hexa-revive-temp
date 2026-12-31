@@ -1,7 +1,7 @@
 # bushexa — AI 작업 가이드 (모든 세션이 먼저 읽는 파일)
 
 UNIST 경유 시내버스(513·713·743·753·1115·1413)의 실시간 도착·시간표·운행 기록 웹 서비스.
-Python 3.12 · Flask 3 · Jinja2 + HTMX · SQLite · uv · 단일 컨테이너(supervisord: web + 워커 3개).
+Python 3.12 · Flask 3 · Jinja2 + HTMX · SQLite · uv · 단일 컨테이너(supervisord: nginx + web + 워커 3개).
 문서·주석·커밋 메시지는 **한국어**가 관례다.
 
 ## 먼저 읽을 문서

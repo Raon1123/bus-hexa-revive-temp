@@ -1,6 +1,6 @@
 bushexa 소스 배포 번들 (빌드는 서버에서)
 ========================================
-모델: 단일 컨테이너(app) + supervisord(web + 3워커) + SQLite 단일 백엔드(postgres 불필요).
+모델: 단일 컨테이너(app) + supervisord(nginx + web + 3워커) + SQLite 단일 백엔드(postgres 불필요).
 
 번들 생성 (개발 PC):
   기본은 저장소 상위 폴더의 build-bus-tar.sh(저장소 밖, 추적 안 됨)다. 병합된 origin/master 를 깨끗하게
@@ -87,6 +87,8 @@ compose 명령 (이 문서의 모든 podman 명령은 배포 루트에서, 이 �
 로그: pc logs -f app     (호스트 logs/ 에도 파일로 기록)
       logs/access-YYYY-MM-DD.log  gunicorn 접근 로그(IP·User-Agent 포함, healthcheck 제외). 보관 일수는
                                   .env 의 BUSHEXA_ACCESS_LOG_DAYS(기본 14, 0 이면 쓰지 않음)
+      logs/ratelimit.log          주소별 한도(초당 20회)를 넘은 요청. 기본은 기록만 하고, .env 에
+                                  BUSHEXA_RATE_LIMIT=on 을 넣고 down/up 하면 429 로 거절한다
       AI 도구 요청만: grep -E 'Claude|GPTBot|ChatGPT|Perplexity|HeadlessChrome' logs/access-*.log
 참고: docker/compose.yaml 은 context: .. (= 번들 루트)로 빌드하며
       ../data(rw) ../secret(ro) ../logs 를 마운트합니다. (postgres-data 없음)

@@ -105,6 +105,8 @@ pc exec app supervisorctl -c /app/docker/supervisord.conf status
 curl -sf http://localhost:8017/lite >/dev/null && echo OK
 ```
 
+- [ ] 빌드 파일(`docker/`, `uv.lock` 등)이 바뀐 배포는 **내리기 전에** 번들로 이미지를 한 번 빌드해 본다: `podman build -f <번들>/docker/Dockerfile -t bushexa:precheck <번들>`. `apply-bus-tar.sh` 는 내린 뒤에 빌드하므로, 그때 실패하면 사이트가 내려간 채로 남는다.
+- [ ] 요청 제한: `logs/ratelimit.log` 를 며칠 보고 정상 사용자가 걸리지 않으면 `.env` 에 `BUSHEXA_RATE_LIMIT=on` 을 넣고 `pc down && pc up -d`. 되돌리려면 `log`. 한도는 `docker/nginx.conf`(바꾸면 재빌드).
 - [ ] 서버의 `.env`, `secret/`, `data/`, `logs/` 는 덮어쓰지 않는다.
 - [ ] 위 순서를 한 번에: `build-bus-tar.sh` 번들을 배포 루트 밖에 풀고 `<번들>/apply-bus-tar.sh <배포 루트>`(먼저 `DRY_RUN=1`). 백업, `bushexa/` 교체(rsync --delete), 바뀐 빌드 파일, `data/` 는 `ktx_leg_profile.json` 만 덮고 나머지는 서버에 없을 때만, down/up, crawl-rail, 응답 확인까지 한다. 접근 로그 파일(`logs/access-*.log`)이 없는 4.3.0 이전 버전에서 올릴 때는 적용 전에 `pc logs app > logs/container-before-<시각>.log 2>&1`(down 때 사라짐), 적용 뒤 `scripts/check_scrape_decoy.sh`. 자세한 절차는 README.txt "갱신할 때".
 - [ ] 자동 브라우저·AI 에이전트 교란, robots.txt·noindex·숨김 안내 확인과 AI 요청 집계: 배포 루트에서 `scripts/check_scrape_decoy.sh`(로그 집계만은 `STATS_ONLY=1`). 집계는 `logs/access-*.log`, 없으면 컨테이너 로그.
