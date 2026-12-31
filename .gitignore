@@ -41,6 +41,8 @@ data/rail_timetable.json.lock
 data/ktx_leg_profile.candidate.json
 data/ktx_leg_profile.prev.json
 data/nopo_leg_profile.json
+data/stop_id_check.json
+data/stop_id_check.json.lock
 data/rail_crawl_job.json
 data/rail_crawl_progress.jsonl
 data/ktx_profile_job.json

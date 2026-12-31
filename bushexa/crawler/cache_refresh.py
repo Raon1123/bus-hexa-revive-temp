@@ -104,6 +104,14 @@ def refresh_rail(config, *, clock=None, only_if_stale=False,
             logger.error("동해선 시간표 갱신 실패(계속): %s", exc, exc_info=True)
 
 
+def refresh_stop_ids(config, *, client=None, clock=None) -> None:
+    """정류장 ID 점검. 마지막 성공이 7일 이상 지났을 때만 TAGO 경유 정류장을 조회한다."""
+    from bushexa.services.stop_id_check import is_due, run_check
+    clock = clock or KSTClock()
+    if is_due(config.data_dir, clock):
+        run_check(config, client=client, clock=clock)
+
+
 def refresh_all(config, *, do_timetable=True, clock=None) -> None:
     """공휴일·철도(+선택적으로 버스 시간표)를 갱신. 한쪽 실패가 다른 쪽을 막지 않는다.
 
@@ -130,6 +138,10 @@ def refresh_all(config, *, do_timetable=True, clock=None) -> None:
             logger.info("시간표 재크롤 완료: %d개 노선", len(written))
         except Exception as exc:
             logger.error("시간표 재크롤 실패(계속): %s", exc, exc_info=True)
+        try:
+            refresh_stop_ids(config, clock=clock)
+        except Exception as exc:
+            logger.error("정류장 ID 점검 실패(계속): %s", exc, exc_info=True)
 
 
 def _in_window(now_t, window) -> bool:

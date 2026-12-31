@@ -10,6 +10,7 @@
 * ``init-db``            -> 스키마 생성(--reset 시 bus_timelog 비움)
 * ``crawl-timetable``    -> P2 / F10 (시간표 재크롤)
 * ``crawl-rail``         -> 부산 루트 철도(열차·동해선) 시간표 즉시 갱신
+* ``check-stop-ids``     -> 정류장 ID·순번을 TAGO 경유정류소와 즉시 대조
 * ``debug-running``      -> F05 운행 재구성 진단 (제외 정류장·분리·덮어쓰기 출력)
 * ``build-leg-profile``  -> 통과기록 → 513 구간 소요 프로필(ktx_leg_profile.json, /ktx 입력)
 * ``ktx-connections``    -> 요일별 KTX↔513 연계표 출력(로컬 파일만, 네트워크 없음)
@@ -353,6 +354,35 @@ def cmd_debug_running(args) -> int:
     return 0
 
 
+def cmd_check_stop_ids(args) -> int:
+    """정류장 ID 를 지금 한 번 점검한다. 종료 코드: 0 일치, 1 불일치, 2 조회 실패."""
+    from bushexa.logging_setup import setup_logging
+    from bushexa.services.stop_id_check import run_check
+
+    config = _load_config()
+    setup_logging(level=config.log_level, log_dir=config.log_dir, filename="bushexa-crawl.log")
+    result = run_check(config)
+    for u in result["unchecked"]:
+        print(f"확인 못 함: {u['bus']} {u['direction']} {u['route_id']} — {u['reason']}")
+    if not result["ok"]:
+        print(f"점검 실패: {result['route_count']}개 노선 중 {len(result['unchecked'])}개를 조회하지 못해 "
+              "직전 결과를 그대로 둡니다")
+        return 2
+    for label, rows in (("불일치", result["mismatches"]), ("확인 필요", result["to_check"])):
+        for r in rows:
+            route = f"{r['bus']} {r['direction']} {r['route_id']}" if r["route_id"] else "-"
+            what = (f"순번 {r['expected_order']} → 실제 {r['actual_orders']}" if r["kind"] == "order"
+                    else "목록에 없음")
+            found = ", ".join(f"{c['stop_id']}({c['name']}, 순번 {c['order']})" for c in r["candidates"])
+            print(f"{label}: {route} 정류장 {r['stop_id']} {r['name']} {what}"
+                  + (f" 후보 {found}" if found else "") + f" [{', '.join(r['sources'])}]")
+    print(f"정류장 ID 점검: {result['route_count']}개 노선, 확인 못 함 {len(result['unchecked'])}, "
+          f"불일치 {len(result['mismatches'])}, 확인 필요 {len(result['to_check'])}")
+    if result["mismatches"]:
+        return 1
+    return 2 if result["unchecked"] else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Construct the argument parser with every subcommand registered."""
     parser = argparse.ArgumentParser(
@@ -435,6 +465,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ktx.add_argument("--transfer-jinmok", type=int, default=None,
                        help="진목회관 길 건너 버스 ↔ 버스 환승 최소 시간(분, 기본: 관리자 설정 또는 5)")
 
+    sub.add_parser("check-stop-ids", help="Compare stop IDs in constants with TAGO route stops now")
+
     return parser
 
 
@@ -516,6 +548,7 @@ def main(argv: list[str] | None = None) -> int:
         "cache-refresh-loop": cmd_cache_refresh_loop,
         "crawl-timetable": cmd_crawl_timetable,
         "crawl-rail": cmd_crawl_rail,
+        "check-stop-ids": cmd_check_stop_ids,
         "debug-running": cmd_debug_running,
         "build-leg-profile": cmd_build_leg_profile,
         "ktx-connections": cmd_ktx_connections,

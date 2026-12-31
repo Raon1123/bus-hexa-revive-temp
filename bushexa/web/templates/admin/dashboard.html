@@ -15,6 +15,9 @@
     #route-map-ab table { border-collapse: collapse; margin-top: .5em; }
     #route-map-ab th, #route-map-ab td { border: 1px solid #e0e0e0; padding: .3em .6em; text-align: left; }
     #route-map-ab td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    #stop-id-check { border: 1px solid #ccc; padding: 1em; border-radius: 4px; margin: 1em 0; }
+    #stop-id-check table { border-collapse: collapse; margin-top: .5em; }
+    #stop-id-check th, #stop-id-check td { border: 1px solid #e0e0e0; padding: .3em .6em; text-align: left; }
 </style>
 {% endblock %}
 
@@ -27,6 +30,39 @@
     <div id="govtrack-status-content">
         <p>상태를 로드 중입니다...</p>
     </div>
+</section>
+
+<!-- 정류장 ID 점검 (services/stop_id_check, data/stop_id_check.json) -->
+<section id="stop-id-check">
+    <h2>정류장 ID 점검</h2>
+    <p>마지막 점검: <strong>{{ (stop_check.checked_at or '기록 없음')[:16] }}</strong>
+        {% if stop_check.checked_at %}· 불일치 <strong class="{{ 'govtrack-fail' if stop_check.mismatches else 'govtrack-ok' }}">{{ stop_check.mismatches | length }}</strong>건
+        · 확인 못 한 노선 {{ stop_check.unchecked | length }} / {{ stop_check.route_count }}{% endif %}</p>
+    {% if stop_check.last_failed_at %}
+    <p class="govtrack-fail">{{ stop_check.last_failed_at[:16] }} 점검 실패(노선 조회가 절반 넘게 실패). 위 결과는 그 전 점검의 것입니다.</p>
+    {% endif %}
+    {% for title, rows in (('불일치', stop_check.mismatches), ('확인 필요 (조회한 어느 노선에도 없음)', stop_check.to_check)) %}
+    {% if rows %}
+    <h3>{{ title }}</h3>
+    <table>
+        <thead><tr><th>노선</th><th>정류장</th><th>이름</th><th>내용</th><th>후보 ID</th><th>어느 상수</th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+            <tr><td>{% if r.route_id %}{{ r.bus }} {{ r.direction }} <code>{{ r.route_id }}</code>{% else %}–{% endif %}</td>
+                <td><code>{{ r.stop_id }}</code></td><td>{{ r.name or '–' }}</td>
+                <td>{% if r.kind == 'order' %}순번 {{ r.expected_order }} → 실제 {{ r.actual_orders | join(', ') }}{% else %}목록에 없음{% endif %}</td>
+                <td>{% for c in r.candidates %}<code>{{ c.stop_id }}</code> {{ c.name }} (순번 {{ c.order }}){% if not loop.last %}<br>{% endif %}{% else %}–{% endfor %}</td>
+                <td>{{ r.sources | join(', ') }}</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+    {% endfor %}
+    {% if stop_check.unchecked %}
+    <details><summary>확인 못 한 노선</summary>
+        <ul>{% for u in stop_check.unchecked %}<li>{{ u.bus }} {{ u.direction }} <code>{{ u.route_id }}</code> — {{ u.reason }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
 </section>
 
 <!-- /info 노선도 A/B 테스트 (services/route_map_ab) -->

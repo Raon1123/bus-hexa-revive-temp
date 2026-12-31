@@ -82,6 +82,7 @@ from bushexa.services.notices import (
     to_notice,
 )
 from bushexa.services.special_timetable import SpecialTimetableService, default_special_path
+from bushexa.services.stop_id_check import load_check
 from bushexa.services.recrawl_job import RecrawlJob, ConflictError
 from bushexa.services import route_map_ab
 from bushexa.services.timetable_editor import TimetableEditor, ValidationError
@@ -321,7 +322,8 @@ def dashboard() -> str:
     config = current_app.config["BUSHEXA_CONFIG"]
     ab = route_map_ab.summary(route_map_ab.db_path_for(config), get_now().date(),
                               legacy_json=route_map_ab.default_path(config.data_dir))
-    return render_template("admin/dashboard.html", route_map_ab=ab)
+    return render_template("admin/dashboard.html", route_map_ab=ab,
+                           stop_check=load_check(config.data_dir))
 
 
 @bp.get("/password")
