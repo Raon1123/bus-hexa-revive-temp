@@ -5,7 +5,7 @@
 # 루트의 compose.podman.yaml 과 동일한 단일 `app` 서비스 구성이며, docker/ 하위에서 ../ 상대
 # 경로로 호스트 디렉토리를 bind-mount 한다. (podman 워크플로의 canonical 은 루트 compose.podman.yaml)
 #
-# 포트 매핑: 8017:8000 (컨테이너 내부 8000 = bushexa serve 기본 포트).
+# 포트 매핑: 8017:8000 (컨테이너 내부 8000 = 앞단 nginx, ADR-015).
 # postgres 제거됨 — SQLite 단일 백엔드(.env의 DATABASE_URL).
 
 services:
@@ -15,7 +15,7 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
-    # web + 2 worker를 supervisord가 한 컨테이너에서 구동 (Dockerfile ENTRYPOINT override).
+    # nginx + web + 3 worker를 supervisord가 한 컨테이너에서 구동 (Dockerfile ENTRYPOINT override).
     entrypoint: ["supervisord", "-n", "-c", "/app/docker/supervisord.conf"]
     env_file: ../.env
     ports:

@@ -22,7 +22,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
                                           관리자 편집 JSON (data/*.json) ─┘
 ```
 
-- **단일 컨테이너 + supervisord 4 program**, 저장소는 **SQLite 단일 백엔드**.
+- **단일 컨테이너 + supervisord 5 program**(앞단 nginx, web, 워커 3개), 저장소는 **SQLite 단일 백엔드**.
 - 공개 화면은 외부 API를 **직접 부르지 않는다**. 워커가 채운 캐시/파일만 읽는다(ADR-010).
 - API 활용 상세는 [api-usage.md](api-usage.md).
 
@@ -30,7 +30,8 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 
 | supervisord program | 명령 | 주기 | 쓰는 것 |
 |---|---|---|---|
-| `web` | `python -m bushexa serve` (gunicorn sync, `BUSHEXA_WEB_WORKERS` 기본 2) | 요청 | 관리자 편집 파일, audit, lockout, recrawl 잡 |
+| `nginx` | `docker/start-nginx.sh` (8000 → web, 주소별 요청 제한, [ADR-015](../refactor/architecture/ADR-015-front-rate-limit.md)) | 요청 | `logs/ratelimit.log` |
+| `web` | `python -m bushexa serve` (컨테이너 안 127.0.0.1:8001, gunicorn sync, `BUSHEXA_WEB_WORKERS` 기본 2) | 요청 | 관리자 편집 파일, audit, lockout, recrawl 잡 |
 | `worker-govtrack` | `crawl-loop` | 15s, 01~05시 야간 60s | `bus_timelog`, `data/logs.tsv`, `govtrack_state.json`, `govtrack_status.json` |
 | `worker-arrival` | `arrival-loop` | 7s | `bus_arrival_cache`, `stop_passage`, `arrival_status.json` |
 | `worker-cache-refresh` | `cache-refresh-loop` | 600s 점검, 02~03시 KST 1회 갱신 (철도는 부팅 시에도 그날 미성공이면) | `holiday_cache.json`, `data/timetable/*.json`, `data/timetable_vacation/*.json`, `rail_timetable.json`, `stop_id_check.json`(주 1회) |
@@ -162,6 +163,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 ## 6. 보안 설계
 
 - 관리자 인증: Argon2id(argon2-cffi). legacy PBKDF2/평문은 검증만 호환하고 로그인 시 재해시. `MANAGER_PASSWORD` env override 존재.
+- 요청 제한(2026-12, [docker/nginx.conf](../../docker/nginx.conf)): 주소당 초당 20회 + 묶음 100, 동시 요청 50. `BUSHEXA_RATE_LIMIT` 이 `log`(기본)면 거절하지 않고 `logs/ratelimit.log`(10MB × 4, IP 포함)에만 적고, `on` 이면 429 로 거절한다. 요청을 끝내지 않는 연결은 항상 10초 뒤 끊는다. 접속자 주소는 nginx 가 덮어쓴 `X-Forwarded-For` 를 앱이 읽는다(`BUSHEXA_TRUST_PROXY`).
 - 로그인 lockout: IP당 5회 실패 → 10s, `admin_lockout.json` 에 워커 간 공유.
 - CSRF: `/admin/*` 비-GET 전체. 폼 `csrf_token` 또는 `X-CSRFToken` 헤더, `hmac.compare_digest`(bytes 비교). 실패 400. 위치 [web/app.py](../../bushexa/web/app.py).
 - `next` 파라미터는 `_safe_next` 다층 검증([PM-007](../refactor/postmortems/PM-007-admin-login-open-redirect.md)).
@@ -188,6 +190,8 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `BUSHEXA_ACCESS_LOG_DAYS` | 14 | 접근 로그 파일(`logs/access-YYYY-MM-DD.log`, IP 포함) 보관 일수. 0 이면 파일로 쓰지 않는다. 정수가 아니면 기동 때 `ConfigError`(§6) |
 | `BUSHEXA_API_TIMEOUT_SECONDS` | 15 | [PM-012](../refactor/postmortems/PM-012-ulsan-api-timeout-10s.md) |
 | `BUSHEXA_WEB_WORKERS` | 2 | gunicorn |
+| `BUSHEXA_RATE_LIMIT` | log | 앞단 nginx 의 요청 제한. `on` 거절, `log` 기록만(§6). 바꾼 뒤 `down` → `up -d` |
+| `BUSHEXA_TRUST_PROXY` | 끔 | `X-Forwarded-For` 를 접속자 주소로 쓴다. `docker/supervisord.conf` 가 web 에만 켠다. `.env` 에 넣지 않는다 |
 | `BUSHEXA_ARRIVAL_POLL_SECONDS` | 7 | **현재 무효** — CLI `--poll` 기본값 7.0 이 항상 이긴다. 주기 변경은 관리자 크롤 설정으로 |
 | `BUSHEXA_{GOVTRACK,ARRIVAL}_FETCH_WORKERS` | 1 | §5.2 |
 | `BUSHEXA_TSV_PATH` | `data/logs.tsv` | |
@@ -205,7 +209,7 @@ CLI: `serve`, `crawl-once --route RID [--dry-run]`, `crawl-loop`, `arrival-loop`
 | 003 | uv + pyproject + Python 3.12 | 일치 |
 | 004 | HTMX 폴링 + SSE | 대체로 일치 — SSE 는 관리자(recrawl 진행, govtrack 상태)에만 |
 | 005 | env > secret 파일 | **세부 불일치** — 비밀번호는 `data/manager_password.txt`(Argon2id) |
-| 006 | web/worker/postgres 분리 컨테이너, 비루트, 포트 5000 | **불일치** — 단일 컨테이너 supervisord 4 program, root, 8000 |
+| 006 | web/worker/postgres 분리 컨테이너, 비루트, 포트 5000 | **불일치** — 단일 컨테이너 supervisord 5 program, root, 8000 |
 | 007 | 단일 `bushexa/` 패키지 | 일치 |
 | 008 | 3층 테스트 + 시뮬레이션 + Postgres testcontainers | 부분 — Postgres·integration 테스트 없음, 매트릭스의 일부 테스트명 오기 |
 | 009 | 구현 후 보안 감리 게이트 | 프로세스 |
@@ -214,6 +218,7 @@ CLI: `serve`, `crawl-once --route RID [--dry-run]`, `crawl-loop`, `arrival-loop`
 | 012 | 모든 파일 쓰기는 fileio 경유 + 감사 로그 | 대체로 — 예외: recrawl 진행 jsonl(raw append), config 비밀번호 1회 이전, TSV |
 | 013 | 루프 불사·격리·로그 | 일치 |
 | 014 | 다국어 확장: UI 문자열은 코드 사전, 정류소 이름은 관리자 편집 1:1 사전 | **draft — 아직 미구현**. i18n 작업 전 반드시 읽을 것 |
+| 015 | 앱 앞단 nginx 의 주소별 요청 제한 | 일치 |
 
 ## 9. 테스트 구조
 

@@ -73,6 +73,12 @@ def create_app(config: AppConfig) -> Flask:
     # startup time (W1 §2, S1).
     app.config["SESSION_COOKIE_SECURE"] = config.session_cookie_secure
 
+    # --- 앞단 nginx 뒤의 접속자 주소 (ADR-015) ---------------------------
+    # remote_addr 를 쓰는 곳: 로그인 잠금, 감사 로그, gunicorn 접근 로그(같은 environ 을 읽는다).
+    if config.trust_proxy:
+        from werkzeug.middleware.proxy_fix import ProxyFix
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=0, x_host=0)
+
     # Stash the config object so blueprints/routes can retrieve it.
     app.config["BUSHEXA_CONFIG"] = config
 
