@@ -1,6 +1,6 @@
 bushexa 소스 배포 번들 (빌드는 서버에서)
 ========================================
-모델: 단일 컨테이너(app) + supervisord(web + 2워커) + SQLite 단일 백엔드(postgres 불필요).
+모델: 단일 컨테이너(app) + supervisord(web + 3워커) + SQLite 단일 백엔드(postgres 불필요).
 
 번들 생성 (개발 PC):
   기본은 저장소 상위 폴더의 build-bus-tar.sh(저장소 밖, 추적 안 됨)다. 병합된 origin/master 를 깨끗하게
@@ -65,7 +65,7 @@ compose 명령 (이 문서의 모든 podman 명령은 배포 루트에서, 이 �
                                        # robots.txt·noindex·숨김 안내, AI 요청 집계(종료 코드 0)
   - apply-bus-tar.sh 순서: 백업(backups/predeploy-<시각>-v<옛 버전>.tar.gz) → bushexa/ 를 번들과 같게
     (rsync --delete) → 바뀐 빌드 파일 → data/ 는 ktx_leg_profile.json 만 덮고(/admin/rail 에서 병합 적용한
-    "merged": true 프로필은 보존) 나머지는 서버에 없을 때만 → down → up -d --build → crawl-rail →
+    "merged": true 프로필은 보존) 나머지는 서버에 없을 때만(서버의 시간표·변경 이력·방학 기간은 그대로 남는다) → down → up -d --build → crawl-rail →
     상태와 /lite·/board·/ktx 응답 → deploy-history.log. .env·secret/·logs/·DB 는 건드리지 않는다.
   - 되돌리기: 끝에 출력되는 tar xzf <백업> -C <배포 루트> 후 pc down && pc up -d --build.
 

@@ -6,7 +6,7 @@
 - **대상 노선**: 513 · 713 · 743 · 753 · 1115 · 1413 (UNIST 경유)
 - **데이터 소스**: 울산광역시 BIS / 국토교통부 TAGO 공용 API
 - **스택**: Python 3.12 · Flask 3 · HTMX · SQLite (단일 백엔드) · 단일 컨테이너(supervisord)
-- **상태**: 백엔드·웹·크롤러·배포자산 구현 완료 (2026-09-29 기준 테스트 573 passed)
+- **상태**: 운영 중 (2026-12-31 기준 테스트 1208 passed, 3 skipped)
 
 ---
 
@@ -40,6 +40,7 @@
 | 운행 재구성 테이블 | `/running` | 통과 로그 기반 실제 운행 현황 재구성 |
 | 정보 페이지 | `/info` | 서비스 안내 |
 | 부산 가는 길 | `/busan` | 부산역(513→울산역→KTX)·노포(743·753→좋은삼정병원앞 1224 실시간 환승)·벡스코/부전(버스→태화강역→동해선) 연결 안내 |
+| KTX 연계표 | `/ktx` | 열차마다 이어지는 버스. ① 513 직행 ② 진목회관 환승(울산역 버스 5001·314·318·327·413·523·543 ↔ UNIST 버스, 두 버스 번호 표시). 소요 기록이 모인 버스만 계산에 넣고 나머지는 번호를 따로 적는다 |
 | 서울 가는 길 | `/seoul` | 513→울산역→KTX 서울역·수서역. 열차 목록은 표(기본)·발차 안내판(`?view=board`, 정차역 띠) 선택 |
 
 > 루트(`/`) 접속 시 `/board` 로 리다이렉트됩니다.
@@ -49,10 +50,16 @@
 | 기능 | 경로 | 설명 |
 |---|---|---|
 | 로그인 / 로그아웃 | `/admin/login`, `/admin/logout` | Argon2id 해시 인증(legacy PBKDF2/평문 검증 호환 + 로그인 시 자동 재해시) + 로그인 잠금(lockout) |
-| 대시보드 | `/admin/` | govtrack 수집 상태 카드 (SSE 실시간) |
+| 대시보드 | `/admin/` | govtrack 수집 상태 카드 (SSE 실시간), 정류장 ID 점검 결과 |
 | 비밀번호 변경 | `/admin/password` | 관리자 비밀번호 변경 |
 | 데이터 브라우저 | `/admin/data`, `/admin/data.csv` | 통과 로그 조회 + CSV 내보내기 |
-| 시간표 편집 | `/admin/timetable`, `/admin/timetable/<노선>` | 시간표 JSON 편집·검증·백업 |
+| 시간표 편집 | `/admin/timetable`, `/admin/timetable/<노선>` | 시간표 JSON 편집·검증·백업, **방학 기간** 추가·삭제 |
+| 특별 시간표 | `/admin/special` | 명절 등 특정 날짜의 시간표, 날짜별 미리보기 |
+| 공휴일 | `/admin/holidays` | 공휴일 추가·삭제·동기화 |
+| 철도·소요 프로필 | `/admin/rail` | 철도 시간표 재수집, 통과 기록으로 `/ktx` 소요 프로필 계산·비교·적용 |
+| 공지 / 변경 이력 | `/admin/notices`, `/admin/changelog` | 공개 화면의 공지와 변경 이력 |
+| 수집 주기 | `/admin/crawl-settings` | 버스 위치·도착정보 수집의 휴식 시간 |
+| 백업 | `/admin/backup` | 관리자 편집 파일 내보내기·가져오기 |
 | 시간표 재크롤 | `/admin/timetable/recrawl` | 외부 소스 재크롤 (SSE 진행률) |
 | govtrack 상태 | `/admin/govtrack/status` | 수집 사이클 통계 (SSE 스트림) |
 | 로그 뷰어 | `/admin/logs` | 애플리케이션 로그 (시크릿 자동 마스킹) |
@@ -61,8 +68,9 @@
 
 | 작업 | 명령 | 설명 |
 |---|---|---|
-| govtrack 데몬 | `bushexa crawl-loop` | 버스 위치를 폴링해 통과 로그를 DB에 적재 (기본 10초) |
-| 도착정보 폴러 | `bushexa arrival-loop` | 울산 BIS 도착정보를 캐시에 적재 (기본 7초) |
+| govtrack 데몬 | `bushexa crawl-loop` | 버스 위치를 폴링해 통과 로그를 DB에 적재 (기본 15초) |
+| 도착정보 폴러 | `bushexa arrival-loop` | 울산 BIS 도착정보를 캐시에 적재 (기본 7초), 진목회관·울산역 등의 정류장 통과를 `stop_passage` 에 기록 |
+| 저빈도 갱신 | `bushexa cache-refresh-loop` | 매일 02~03시 공휴일·평상시/방학 시간표·철도 시간표 갱신, 주 1회 정류장 ID 점검 |
 | 시간표 크롤 | `bushexa crawl-timetable` | 외부 소스에서 시간표 갱신 |
 
 ---
@@ -96,8 +104,8 @@ CLI 사용 예:
 # 단발성 1회 크롤 (디버깅용, INSERT 없이 결과만)
 uv run bushexa crawl-once --route 195000177 --dry-run
 
-# 크롤 폴링 간격을 5초로 조정해 데몬 실행
-uv run bushexa crawl-loop --poll 5
+# 크롤 폴링 간격을 30초로 조정해 데몬 실행 (줄이면 API 호출이 늘어난다 — docs/guide/api-usage.md)
+uv run bushexa crawl-loop --poll 30
 
 # 웹 서버를 외부 노출 포트로 기동
 uv run bushexa serve --host 0.0.0.0 --port 8000
@@ -150,11 +158,17 @@ uv run bushexa arrival-loop
 | 명령 | 설명 |
 |---|---|
 | `bushexa serve` | Flask 웹 서버 (`--host 0.0.0.0 --port 8000`) |
-| `bushexa crawl-loop` | govtrack 버스 위치 크롤 데몬 (`--poll 10`) |
+| `bushexa crawl-loop` | govtrack 버스 위치 크롤 데몬 (`--poll 15`) |
 | `bushexa arrival-loop` | 울산 도착정보 캐시 폴러 (`--poll 7`) |
 | `bushexa crawl-once` | 수동 1회 크롤 (`--route <ID> [--dry-run]`) |
 | `bushexa init-db` | DB 스키마 생성 (`--reset` 시 통과 로그 비우기) |
 | `bushexa crawl-timetable` | 시간표 재크롤 (`--vacation` 은 방학 표만 `data/timetable_vacation/` 에 받고 평상시 시간표는 덮지 않음) |
+| `bushexa crawl-rail` | KTX·동해선 시간표 즉시 갱신 |
+| `bushexa cache-refresh-loop` | 공휴일·시간표·철도 일 1회 갱신 데몬 |
+| `bushexa check-stop-ids` | 정류장 ID·순번을 TAGO 와 대조 (종료 코드 0 일치, 1 불일치, 2 조회 실패) |
+| `bushexa build-leg-profile` | 통과 기록으로 `/ktx` 구간 소요 프로필 생성 |
+| `bushexa ktx-connections` | 요일별 KTX 연계표 출력 (네트워크 없음) |
+| `bushexa debug-running` | `/running` 재구성 과정 진단 |
 
 ---
 
@@ -209,7 +223,7 @@ docker compose -f docker/compose.yaml -f docker/compose.dev.yaml up
 ## Docker 배포
 
 운영 배포는 **단일 컨테이너**(`app`) 모델입니다. 한 컨테이너 안에서 `supervisord` 가
-web + 2개 워커를 함께 구동하고, 저장소는 **SQLite 단일 백엔드**(postgres 제거됨)입니다.
+web + 3개 워커를 함께 구동하고, 저장소는 **SQLite 단일 백엔드**(postgres 제거됨)입니다.
 **호스트 포트 8017 → 컨테이너 포트 8000** (bushexa CLI 기본값) 으로 매핑됩니다.
 
 - canonical(podman): 루트의 `compose.podman.yaml`
@@ -237,7 +251,7 @@ docker compose -f docker/compose.yaml exec app supervisorctl -c /app/docker/supe
 curl -sf http://localhost:8017/lite
 curl -sf http://localhost:8017/board
 
-# 통합 로그 (web + 두 워커가 한 컨테이너에)
+# 통합 로그 (web + 세 워커가 한 컨테이너에)
 docker compose -f docker/compose.yaml logs -f app
 
 # 종료
@@ -252,7 +266,8 @@ docker compose -f docker/compose.yaml down
 |---|---|---|
 | `web` | Flask 웹 서버 (gunicorn) | 8017 → 8000 |
 | `worker-govtrack` | govtrack 크롤 데몬 (`crawl-loop`) | autorestart |
-| `worker-arrival` | 도착정보 폴러 (`arrival-loop`) — 울산 API를 매 N초 폴링해 SQLite `bus_arrival_cache` 에 백업 | autorestart |
+| `worker-arrival` | 도착정보 폴러 (`arrival-loop`) — 울산 API를 매 N초 폴링해 SQLite `bus_arrival_cache` 에 저장하고 정류장 통과를 `stop_passage` 에 기록 | autorestart |
+| `worker-cache-refresh` | 공휴일·시간표·철도 갱신, 정류장 ID 점검 (`cache-refresh-loop`) | autorestart |
 
 > 화면(`/board`·`/lite`·`/stops`·`/unist`)은 울산 API를 직접 호출하지 않고 위 cache 만 읽는다(ADR-010).
 
@@ -303,6 +318,8 @@ tests/               # pytest (단위·통합·보안)
 | [`docs/guide/change-playbooks.md`](docs/guide/change-playbooks.md) | 노선 변경·페이지/API/설정 추가·배포 체크리스트 |
 | [`docs/refactor/postmortems/INDEX.md`](docs/refactor/postmortems/INDEX.md) | 부검 보고서 목록 |
 | [`docs/refactor/00-workflow.md`](docs/refactor/00-workflow.md) | Designer/Executor/Auditor 3역할 워크플로우 |
+| [`docs/busan-routes/04-route-1413-and-jinmok-transfer.md`](docs/busan-routes/04-route-1413-and-jinmok-transfer.md) | 1413 신설, 정류장 통과 기록, 진목회관 환승 일반화 설계 |
+| [`docs/deploy-plan-4.4.0.md`](docs/deploy-plan-4.4.0.md) | 4.4.0 배포 점검 항목 |
 | `docs/refactor/architecture/ADR-*.md` | 아키텍처 결정 레코드 |
 | `docs/refactor/phases/P0~P5.md` | 단계별 리팩터 계획 |
 | [`docs/refactor/migration-notes.md`](docs/refactor/migration-notes.md) | 운영 마이그레이션·cutover·롤백 |
@@ -348,7 +365,7 @@ uv run bushexa crawl-once --route 195000177   # 로컬 단발 점검
 docker compose -f docker/compose.yaml exec app ls -l /app/data/bushexa.db
 docker compose -f docker/compose.yaml exec app sqlite3 /app/data/bushexa.db '.tables'
 ```
-세 프로세스가 같은 SQLite 파일을 공유하므로 동시쓰기는 `PRAGMA busy_timeout`(connection.py)으로 흡수됩니다.
+웹과 워커가 같은 SQLite 파일을 공유하므로 동시쓰기는 `PRAGMA busy_timeout`(connection.py)으로 흡수됩니다.
 
 **관리자 비밀번호 초기 설정 / 변경**
 
