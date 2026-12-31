@@ -122,7 +122,7 @@ def test_passage_trip_routes_match_class_and_via_tables():
 
 
 def test_proxies_follow_spec_table():
-    """523·318·314·413 의 진목회관↔울산역은 513 으로 근사하지 않는다(사연으로 지나 길이 다르다). 327·543 은 근사,
+    """523·318·314·413 의 진목회관↔울산역은 513 으로 근사하지 않는다(반천마을 쪽으로 지나 길이 다르다). 327·543 은 근사,
     327 삼남→울산역은 513 삼남 구간."""
     assert not [n for n in KTX_LEG_PROXIES if n.split("_")[0] in ("t523", "t318", "t314", "t413")]
     assert KTX_LEG_PROXIES["t327_origin_station"] == ("samnam_station",)
