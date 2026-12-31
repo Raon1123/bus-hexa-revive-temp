@@ -5,6 +5,7 @@ UlsanBisClient.fetch_arrivals와 동일 인터페이스로 BusArrivalRepo 백업
 """
 from __future__ import annotations
 
+import datetime
 from dataclasses import asdict
 
 from bushexa.api_clients.cached_arrival import CachedArrivalClient
@@ -60,3 +61,27 @@ def test_last_fetched_at():
     client = CachedArrivalClient(repo)
     assert client.last_fetched_at("S3") == "2026-06-01T09:00:00+09:00"
     assert client.last_fetched_at("absent") is None
+
+
+class _At:
+    def __init__(self, iso):
+        self.iso = iso
+
+    def now(self):
+        return datetime.datetime.fromisoformat(self.iso)
+
+
+def test_stale_snapshot_is_not_served_as_current():
+    """poller 가 실패해 캐시를 덮지 못하면 옛 스냅샷이 남는다 — max_age 를 넘으면 '지금 도착정보'로 내지 않는다
+    (경계: 180초는 보이고 181초는 숨김). fetched_at 은 그대로 읽힌다. max_age 를 안 주면 종전과 같다."""
+    repo = _repo()
+    arrival = Arrival(route_id="R1", present_stop="명촌", vehicle_no="1", arrival_time=30)
+    repo.upsert("S", [asdict(arrival)], "2026-06-01T08:00:00+09:00")
+
+    def client(now):
+        return CachedArrivalClient(repo, max_age_seconds=180, clock=_At(now))
+
+    assert client("2026-06-01T08:03:00+09:00").fetch_arrivals("S") == [arrival]
+    assert client("2026-06-01T08:03:01+09:00").fetch_arrivals("S") == []
+    assert client("2026-06-01T08:03:01+09:00").last_fetched_at("S") == "2026-06-01T08:00:00+09:00"
+    assert CachedArrivalClient(repo).fetch_arrivals("S") == [arrival]

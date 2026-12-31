@@ -32,7 +32,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 |---|---|---|---|
 | `web` | `python -m bushexa serve` (gunicorn sync, `BUSHEXA_WEB_WORKERS` 기본 2) | 요청 | 관리자 편집 파일, audit, lockout, recrawl 잡 |
 | `worker-govtrack` | `crawl-loop` | 15s, 01~05시 야간 60s | `bus_timelog`, `data/logs.tsv`, `govtrack_state.json`, `govtrack_status.json` |
-| `worker-arrival` | `arrival-loop` | 7s | `bus_arrival_cache`, `arrival_status.json` |
+| `worker-arrival` | `arrival-loop` | 7s | `bus_arrival_cache`, `stop_passage`, `arrival_status.json` |
 | `worker-cache-refresh` | `cache-refresh-loop` | 600s 점검, 02~03시 KST 1회 갱신 (철도는 부팅 시에도 그날 미성공이면) | `holiday_cache.json`, `data/timetable/*.json`, `rail_timetable.json` |
 
 - 설정: [docker/supervisord.conf](../../docker/supervisord.conf), [docker/compose.yaml](../../docker/compose.yaml) (canonical podman 판은 루트 `compose.podman.yaml`).
@@ -54,7 +54,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `logging_setup.py` | KST 포매터 + 역할별 로테이팅 로그 |
 | `api_clients/` | 외부 API 어댑터 — `_http`, `ulsan_bis`, `tago`, `holiday`, `composite_location`, `cached_arrival`, `errors` |
 | `db/` | `connection`(SQLite WAL·busy_timeout 5000), `schema`, `repo`(`BusLogRepo` — day 필터는 `idx >= 'YYYYMMDD_' AND idx < 'YYYYMMDD`'` 범위식이라 `(route_id, idx)` 인덱스를 탄다. LIKE 는 대소문자 비구분이라 못 탐), `repo_arrival` |
-| `crawler/` | `daemon`, `recorder`, `state`, `arrival_poller`, `cache_refresh`, `timetable_crawl`, `parsers` |
+| `crawler/` | `daemon`, `recorder`, `state`, `arrival_poller`, `stop_passage`(통과 판정기, 순수), `cache_refresh`, `timetable_crawl`, `parsers` |
 | `data/` | `constants.py`(정적 노선·정류장 메타), `timetable.py`(시간표 로드·검증·캐시) |
 | `domain/` | **순수 뷰모델 빌더** — board, board_decoy(자동 브라우저용 교란 출발 게시판, §6), busno, stops, running, unist_board, unist_timetable, busan, seoul, rail_board(발차 안내판·정차역 띠), rail_match(동해선 시각 매칭). client·clock 주입 |
 | `services/` | 파일 기반 스토어·에디터 — board_support, holiday_*, special_timetable, via_editor, changelog_editor, crawl_settings, audit_log, auth, backup, recrawl_job, *_status, log_reader, stop_cache, timetable_editor, route_map_ab(노선도 A/B 카운터) |
@@ -89,7 +89,8 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | 테이블 | 용도 | 비고 |
 |---|---|---|
 | `bus_timelog(idx, stop_id, route_id, route_nm, vehicle_number, stop_name)` | 버스 통과 기록 | `UNIQUE(idx, vehicle_number, stop_id)` + `INSERT OR IGNORE` |
-| `bus_arrival_cache(stop_id PK, payload JSON, fetched_at)` | 도착정보 캐시 | arrival 워커 upsert, 웹은 읽기만 |
+| `bus_arrival_cache(stop_id PK, payload JSON, fetched_at)` | 도착정보 캐시 | arrival 워커 upsert(조회 실패 시 덮지 않음), 웹은 읽기만 |
+| `stop_passage(passed_at, stop_id, route_id, route_name, vehicle_number, first_seen_at, first_stops_left)` | 울산 도착정보로 판정한 정류장 통과 기록. 진목회관·울산역 등 8곳, 노선 가리지 않음. `bus_timelog` 와 섞지 않는다 | arrival 워커 insert (`db/repo_passage`) |
 
 - `create_schema` 는 **멱등**이다. 웹도 첫 read 연결 때 호출한다(워커 부팅 순서에 의존하지 않기 위해, [PM-009](../refactor/postmortems/PM-009-lite-500-schema-boot-order.md)).
 - PostgreSQL 코드(psycopg2 지연 import)는 남아 있지만 **배포는 SQLite 단독**이다.

@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 
 import pytest
+import requests
 import responses
 
 from bushexa.api_clients.errors import UlsanBisError
@@ -165,3 +166,53 @@ def test_parse_timetable_reads_class_tag():
            "</list></tableInfo>")
     assert [(r.time, r.direction, r.route_class) for r in parse_timetable(xml)] == [
         ("04:50", 3, "5"), ("05:30", 1, None)]
+
+
+_ROW_XML = ("<response><tableInfo><resultCode>200</resultCode></tableInfo>"
+            "<row><ROUTEID>196000421</ROUTEID><PRESENTSTOPNM>입암</PRESENTSTOPNM><VEHICLENO>A</VEHICLENO>"
+            "<ARRIVALTIME>35</ARRIVALTIME><PREVSTOPCNT>1</PREVSTOPCNT><ROUTENM>513</ROUTENM></row>"
+            "<row><RNUM>2</RNUM><STOPID>196040236</STOPID><STOPNM>진목회관</STOPNM><REMARK>x</REMARK></row>"
+            "</response>").encode("utf-8")
+
+
+@responses.activate
+def test_parse_stops_left_route_name_and_placeholder_row():
+    """PREVSTOPCNT·ROUTENM 을 읽고, 차량 정보가 없는 자리표시 행은 건너뛴다(실측 응답 모양)."""
+    client = UlsanBisClient("key")
+    responses.add(responses.GET, client.arrival_url, body=_ROW_XML, content_type="text/xml")
+    (arrival,) = client.fetch_arrivals_strict("196040236")
+    assert (arrival.stops_left, arrival.route_name, arrival.vehicle_no) == (1, "513", "A")
+
+
+@pytest.mark.parametrize("body,status", [
+    (b"", 200),
+    (b"<html><body>Service unavailable</body></html>", 200),
+    (b"<response><tableInfo><resultCode>300</resultCode></tableInfo></response>", 200),
+    (b"<response/>", 500),
+])
+@responses.activate
+def test_strict_fetch_raises_instead_of_returning_empty(body, status):
+    """빈 본문·HTML·오류 resultCode·HTTP 오류는 strict 조회에서 예외다 — '버스 없음'으로 읽히면 거짓 통과가 된다.
+    비예외 조회는 지금까지처럼 빈 목록."""
+    client = UlsanBisClient("key")
+    responses.add(responses.GET, client.arrival_url, body=body, status=status, content_type="text/xml")
+    with pytest.raises(UlsanBisError):
+        client.fetch_arrivals_strict("196040236")
+    assert client.fetch_arrivals("196040236") == []
+
+
+@responses.activate
+def test_strict_fetch_propagates_network_errors():
+    """네트워크 오류는 strict 조회에서 그대로 올라간다."""
+    client = UlsanBisClient("key")
+    with pytest.raises(requests.exceptions.ConnectionError):
+        client.fetch_arrivals_strict("196040236")
+
+
+@responses.activate
+def test_strict_fetch_accepts_empty_stop():
+    """정상 응답에 버스가 없으면 strict 조회도 빈 목록(예외 아님)."""
+    client = UlsanBisClient("key")
+    responses.add(responses.GET, client.arrival_url, body=(FIXTURES / "arrival_no_bus.xml").read_bytes(),
+                  content_type="text/xml")
+    assert client.fetch_arrivals_strict("196040236") == []

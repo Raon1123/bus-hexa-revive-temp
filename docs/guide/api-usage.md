@@ -16,7 +16,7 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
 |---|---|---|---|---|
 | **TAGO 버스위치** `getRouteAcctoBusLcList` | `http://apis.data.go.kr/1613000/BusLcInfoInqireService/getRouteAcctoBusLcList` | serviceKey, pageNo=1, numOfRows=70, `_type=json`, `cityCode=26`, `routeId='USB'+노선ID` | `header.resultCode`, `body.totalCount`, `items.item[]` → `nodeid`(USB 접두 제거), `nodenm`, `vehicleno`, `nodeord` | worker-govtrack |
 | TAGO 노선별 경유정류소 `getRouteAcctoThrghSttnList` | `…/BusRouteInfoInqireService/getRouteAcctoThrghSttnList` | 동일 | nodeord, nodeid, nodenm | **운영 미사용**(클라이언트만 존재) |
-| **울산 BIS 도착정보** `getBusArrivalInfo.xo` | `http://openapi.its.ulsan.kr/UlsanAPI/getBusArrivalInfo.xo` | serviceKey, pageNo=1, numOfRows=50, `stopid` | `<row>` → `routeid`, `presentstopnm`, `vehicleno`, `arrivaltime`(초) | worker-arrival, govtrack 폴백 |
+| **울산 BIS 도착정보** `getBusArrivalInfo.xo` | `http://openapi.its.ulsan.kr/UlsanAPI/getBusArrivalInfo.xo` | serviceKey, pageNo=1, numOfRows=50, `stopid` | `<row>` → `routeid`, `presentstopnm`, `vehicleno`, `arrivaltime`(초), `prevstopcnt`(남은 정류장 수), `routenm` | worker-arrival, govtrack 폴백 |
 | **울산 BIS 시간표** `BusTimetable.xo` | `http://openapi.its.ulsan.kr/UlsanAPI/BusTimetable.xo` | pageNo, numOfRows=50, `routeNo`(버스 번호), `dayOfWeek` | `<row>` TIME(`HHMM`), DIRECTION(1 정/2 역), `totalcnt`(페이징) | worker-cache-refresh, CLI, 관리자 재크롤 |
 | **TAGO 열차정보** `GetStrtpntAlocFndTrainInfo` | `https://apis.data.go.kr/1613000/TrainInfo/GetStrtpntAlocFndTrainInfo` | serviceKey, `_type=json`, numOfRows=500, pageNo, `depPlaceId`, `arrPlaceId`, `depPlandTime`(YYYYMMDD) | `trainno`, `traingradename`, `depplandtime`/`arrplandtime`(YYYYMMDDHHMMSS), `adultcharge` | worker-cache-refresh, CLI `crawl-rail`, 관리자 `/admin/rail` |
 | **TAGO 지하철정보** `GetSubwaySttnAcctoSchdulList` | `https://apis.data.go.kr/1613000/SubwayInfo/GetSubwaySttnAcctoSchdulList` | serviceKey, `_type=json`, numOfRows=500, pageNo, `subwayStationId`, `dailyTypeCode`(01/02/03), `upDownTypeCode`(U/D) | `depTime`/`arrTime`(HHMMSS, 없으면 `"0"`), `endSubwayStationId`/`Nm` | worker-cache-refresh, CLI `crawl-rail` |
@@ -34,7 +34,8 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
   - `EXTRA_TRACKED_ROUTES` — UNIST 를 지나지 않지만 운행 기록을 모으는 노선(1224·5001 × 2방향). govtrack 은 `TRACKED_ROUTES`(= `ROUTEID` + 이것, 16개)를 추적한다. 게시판·시간표·`/stops` 는 `ROUTEID` 만 본다. 5001(울산역 리무진, TAGO routeid `USB196000455` 울산역→꽃바위 / `USB196000456` 꽃바위→울산역)은 UNIST 에 서지 않고 양방향 모두 진목회관에 선다 — `/ktx` ② 안.
   - `VIA_STATION_ROUTES` — 울산역을 지나면서 진목회관·사연에 서는 523·318·314·327·413·543(10개 route_id, 조사: [04-route-1413-and-jinmok-transfer](../busan-routes/04-route-1413-and-jinmok-transfer.md), 이슈 #20·#43). 시간표만 노선 단위로 수집하고 TAGO 위치는 쫓지 않는다(`TRACKED_ROUTES` 밖 — 호출 1회가 노선 한 방향이라). 표출은 UNIST 정류장(`UNIST_STOP_IDS`)에 서는 방향만 한다. `/running` 선택 목록(`public_running_routes()`)에는 이 버스들이 없고 5001 양방향도 빠진다. CLI `debug-running` 은 `TRACKED_ROUTES` 전체. 순환 413·543 은 BIS 방향 3 한 줄(`VIA_STATION_LOOP_BUSES`)인데 서로 다른 운행편이 섞여 있어, 시간표 크롤러가 XML `<CLASS>`(`TimetableRow.route_class`)로 나눠 `VIA_STATION_CLASSES` 의 키별로 적는다(`timetable_crawl.tabulate_day`). 표에 없는 CLASS 는 버리고 (노선, CLASS)마다 한 번 경고, CLASS 태그가 없으면 그 노선은 실패(기존 파일 보존), 그날 없는 편은 빈 목록. "율리 (석남사행)" 처럼 공백이 든 키가 있어 `get_timetable` 은 같은 키를 먼저 찾는다. 새 노선만 받으려면 `bushexa crawl-timetable --only 523 318 …`. TAGO `getSttnThrghRouteList` 는 울산에서 `nodeId` 필터가 듣지 않아(시 전체 527개 노선 반환) 노선별 `getRouteAcctoThrghSttnList` 로 정류장을 대조한다.
   - `EXTRA_TIMETABLE_BUSES` — ROUTEID 밖이지만 울산 BIS 시간표를 받는 노선(5001·1224). 5001: 방향 1(작은 routeid)=울산역 기점, 2=꽃바위 기점. 1224: 방향 1(195000247)=농소 기점(노포 방면, 첫차 04:40), 2(195000248)=노포 기점(첫차 06:14) — TAGO 노선 목록의 기·종점과 대조 확인(2026-09-30). 시간표 시각은 **기점 출발**이라 좋은삼정병원앞 통과 시각이 아니다(실시간은 arrival 캐시). 울산역발은 자정 `00:00` 막차가 있다(운행일 24:00 으로 정렬).
-  - `SERACH_STOPS` — 도착정보 폴링 정류장 17개(철자 `SERACH` 는 원본 유지, 고치지 말 것).
+  - `SERACH_STOPS` — 도착정보 폴링 정류장 18개(철자 `SERACH` 는 원본 유지, 고치지 말 것).
+  - `PASSAGE_STOPS`(고정점 5)·`PASSAGE_AUX_STOPS`(앞쪽 보조 3) — 통과 기록을 만드는 정류장. `SERACH_STOPS` 밖의 6곳(`PASSAGE_EXTRA_STOPS`)은 30초가 지난 arrival 사이클에만 끼워 부르고(실제 간격은 30~40초) 01~05시에는 부르지 않는다. `/stops` 에는 나오지 않는다.
   - `UNIST_VIA_STOP_ID = "196040234"`.
 - 철도 역 ID(부산 루트): 열차 `RAIL_STATIONS`(울산 `NATH13717`, 태화강 `NAT750726`, 부산 `NAT014445`, 부전 `NAT750046`), 동해선 광역전철 `METRO_STATIONS`(태화강 `MTRKRK6K132`, 벡스코 `MTRKRK6K119`, 부전 `MTRKRK6K110`). 수집 구간은 `RAIL_PAIRS`·`METRO_QUERIES`. 역 목록은 `TrainInfo/GetCtyAcctoTrainSttnList`(cityCode 26·21), `SubwayInfo/GetKwrdFndSubwaySttnList` 로 확인했다.
 - 울산 시간표 `dayOfWeek`: 0 평일, 1 토, 2 일/공휴일, 3~5 방학 변형. 코드는 0·1·2(+방학 모드 3)를 크롤한다. `time_utils.get_weekday` 의 0/1/2 와 같은 의미다.
@@ -82,7 +83,7 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
   - `resultCode != "00"` → `TagoError`.
 - **울산 BIS** (`ulsan_bis.py` `check_response`):
   - HTTP 상태 → `<resultcode>`(200) → 게이트웨이 오류 순으로 검사. 어느 표지도 없으면 통과시킨다.
-  - **의도된 비대칭:** `fetch_arrivals` 는 오류를 로그하고 `[]` 반환(루프가 계속 돌도록). `fetch_timetable_page` 는 예외를 올린다.
+  - 도착정보는 두 갈래다: `fetch_arrivals_strict` 는 오류를 예외로 올리고(arrival poller), `fetch_arrivals` 는 오류를 로그하고 `[]` 반환(위치 fallback). `fetch_timetable_page` 는 예외를 올린다.
 - **TAGO 열차·지하철** (`tago_rail.py`): 본문 검사는 `tago.get_tago_json` 공용 경로(버스 TAGO 와 같음). 신규 GW 엔드포인트는 키·서비스 오류를 **HTTP 400·403 + JSON `OpenAPI_ServiceResponse`** 로 준다 → `TagoError(returnReasonCode)`. 페이지는 `totalCount` 에 닿을 때까지 모으고(중복 제거 전 행 수로 판정), 모자라면 `ParseError`.
   - 저장·병합 규칙은 `services/rail_timetable.py` 머리 주석: 실패·빈 결과·급감이면 기존 유지, 중앙값 대비 급감한 새 날짜는 `suspect: true`.
 - **특일정보**: 항상 예외. 호출자(`services/holiday_service.py`)가 해당 월 캐시를 보존하고, 캐시에 없는 달은 `holidays` 패키지로 오프라인 gap-fill. 공휴일 판단은 패키지에 맡긴다(제헌절은 2026년부터 공휴일 재지정, 이름 문자열 필터는 locale 의존이라 제거됨 — `f80e55e`).
@@ -91,14 +92,14 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
   - 정류장별 8초 캐시 + 단일 락(병렬 fetch 중 TAGO 가 동시에 죽어도 울산 호출이 쇄도하지 않게).
   - 이름 → ID 해석: 노선 인지형 인덱스 우선, 같은 노선에 동명 정류장이 여럿이면 건너뜀 → 전역 정확 일치 → 괄호 제거 이름(유일할 때만).
   - `ParseError` 는 폴백을 **발동하지 않는다**.
-- **CachedArrivalClient** (`cached_arrival.py`): `fetch_arrivals` 드롭인. `bus_arrival_cache` 만 읽고 `last_fetched_at` 으로 신선도를 제공한다. `services/board_support.arrival_client()` 가 모든 공개 화면에 배선한다.
+- **CachedArrivalClient** (`cached_arrival.py`): `fetch_arrivals` 드롭인. `bus_arrival_cache` 만 읽고 `last_fetched_at` 으로 신선도를 제공한다. `services/board_support.arrival_client()` 가 모든 공개 화면에 배선하며, `ARRIVAL_CACHE_MAX_AGE_SECONDS`(180초, 관리자가 폴링 주기를 늘리면 주기의 3배)보다 오래된 스냅샷은 도착정보로 내지 않는다.
 
 ## 3. 호출량 전략
 
 | 호출자 | 사이클당 | 주기 | 가동 | 일일 추정 |
 |---|---|---|---|---|
 | govtrack → TAGO | 16(`TRACKED_ROUTES` 노선×방향: UNIST 12, 1224·5001 4), 기본 순차 | 사이클 **후** 15s 휴식 | 20h(01~05시 야간 휴식) | 상한 76,800, 관측 기준 약 48~64k(14회 때 42~56k 에서 비례 환산). TAGO 일일 한도는 문서에 없으므로 **배포 전에 data.go.kr 에서 확인** |
-| arrival → 울산 도착정보 | 18(정류장, 좋은삼정병원앞 포함), 기본 순차 | 사이클 후 7s 휴식 | **24h(야간 휴식 없음)** | 호출당 1.2~1.5s 관측 → 약 50k. `FETCH_WORKERS=4` 면 110k+ |
+| arrival → 울산 도착정보 | 18(정류장, 좋은삼정병원앞 포함) + 통과 기록용 6곳(30초 간격, 01~05시 휴식, 하루 최대 14,400, 3개씩 동시), 기본 순차 | 사이클 후 7s 휴식 | **24h(야간 휴식 없음)** | 호출당 1.2~1.5s 관측 → 약 50k. `FETCH_WORKERS=4` 면 110k+ |
 | govtrack 폴백 → 울산 | 노선의 추적 정류장 수만큼(8s 캐시로 중복 제거) | TAGO 장애 시 | — | 가변 |
 | cache-refresh → 특일정보 | 2(이번 달·다음 달) | 부팅 + 하루 1회 | — | ≈ 4 |
 | cache-refresh → 울산 시간표 | 13노선(UNIST 6 + 수집 전용 7) × 3요일 × 페이지 | 하루 1회(02~03시) | — | 39 이상 + 수동 재크롤 |
@@ -122,7 +123,7 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
 | TAGO 단건 dict / 빈 `items:""` | 해결 | `_items_as_list`, 픽스처 `busloc_single_dict.json` |
 | TAGO `99 가용한 세션이 존재하지 않습니다 (30/30)` (2026-09-29 관측, 순차 호출 중에도 발생) | 관찰 중 | 울산 폴백으로 흡수. 병렬 fetch 승격 전 이 오류 빈도를 기준선으로 기록할 것 |
 | 울산 응답 지연·무응답(10~15s read timeout, 6월·9월 관측) | 완화 | timeout 15s 설정화([PM-012](../refactor/postmortems/PM-012-ulsan-api-timeout-10s.md)), 노선·정류장 단위 격리 |
-| **울산 장애가 "도착 버스 없음"으로 보임** | **미해결** | `fetch_arrivals` 가 오류 시 `[]` 를 반환하고, poller 가 그 `[]` 를 새 `fetched_at` 으로 upsert 하며 성공으로 집계한다. 화면은 신선한 "도착 정보 없음"을 보여 주고 `arrival_status` 도 정상으로 나온다. 권장: 오류 시 upsert 를 건너뛰어 직전 스냅샷과 옛 타임스탬프를 유지하고 실패로 집계 |
+| 울산 장애가 "도착 버스 없음"으로 보임 | 해결(2026-12-31) | poller 는 `fetch_arrivals_strict`(네트워크 오류·오류 resultCode·도착정보 형식이 아닌 본문 = 예외)를 쓰고, 실패한 정류장은 upsert 하지 않으며 실패로 집계한다. 화면은 180초 넘은 스냅샷을 숨긴다. 비예외 `fetch_arrivals` 는 위치 fallback 용으로 남아 있다 |
 | **이른 아침 TAGO 항목의 필드 누락**(`nodeid`/`nodenm`/`nodeord` 없음, 레거시 덤프 `logs/error_*.json` 다수가 05시대) | **미해결** | `parse_busloc` 가 노선 전체를 `ParseError` 로 실패시키고, 폴백도 발동하지 않는다. 권장: 파서에서 불량 항목만 건너뛰고 로그 |
 | 울산 폴백의 정류장 이름 매칭률이 낮음(`presentstopnm` 이 9자 근처에서 잘려 오는 것으로 관측, `(UNIST)`/`(시내)` 접미사 불일치) | **미해결** | 폴백 시 위치 해석 실패가 많다. 권장: 노선 인덱스 내 접두/정규화 매칭. `presentstopnm` 이 현재 정류장인지 다음 정류장인지도 미확정(recorder 감사 T4) |
 | 요청 URL 에 담긴 API 키가 로그·상태 파일에 기록됨 | 해결(2026-09-29) | `bushexa/redact.py` 를 로그 포매터·상태 파일·로그 뷰어에 적용. 수정 이전 로그는 운영자가 정리([PM-016](../refactor/postmortems/PM-016-api-key-in-log-files.md) §6.2) |

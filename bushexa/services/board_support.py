@@ -27,10 +27,12 @@ from datetime import date
 from typing import Callable
 
 from bushexa.api_clients.cached_arrival import CachedArrivalClient
+from bushexa.data.constants import ARRIVAL_CACHE_MAX_AGE_SECONDS
 from bushexa.data.timetable import get_timetable, timetable_dir
 from bushexa.db.connection import create_connection
 from bushexa.db.repo_arrival import BusArrivalRepo
 from bushexa.db.schema import create_schema
+from bushexa.services.crawl_settings import CrawlSettingsStore, default_crawl_settings_path
 from bushexa.services.special_timetable import SpecialTimetableService, default_special_path
 
 log = logging.getLogger("bushexa.services.board_support")
@@ -96,9 +98,16 @@ def arrival_client(config) -> CachedArrivalClient:
     연결은 get_read_connection으로 워커 수명 동안 재사용된다(close하지 않음).
     리뷰 E6: board/board_lite/unist_board/stops의 `create_connection→BusArrivalRepo
     →CachedArrivalClient→close` 배선 4벌을 여기서 단일화한다.
+
+    ``ARRIVAL_CACHE_MAX_AGE_SECONDS``(관리자가 폴링 주기를 늘렸으면 주기의 3배) 보다 오래된 스냅샷은 내지 않는다.
     """
     conn = get_read_connection(config.database_url)
-    return CachedArrivalClient(BusArrivalRepo(conn))
+    max_age = ARRIVAL_CACHE_MAX_AGE_SECONDS
+    data_dir = getattr(config, "data_dir", None)
+    if data_dir is not None:
+        poll = CrawlSettingsStore(default_crawl_settings_path(data_dir)).arrival_poll_seconds(0)
+        max_age = max(max_age, 3 * poll)
+    return CachedArrivalClient(BusArrivalRepo(conn), max_age_seconds=max_age)
 
 
 def timetable_provider_for(

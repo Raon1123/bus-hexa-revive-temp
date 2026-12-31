@@ -10,11 +10,13 @@ arrival poller가 ``bus_arrival_cache``에 백업해 둔 스냅샷만 읽는다.
 """
 from __future__ import annotations
 
+import datetime
 import logging
 from dataclasses import fields
 
 from bushexa.api_clients.ulsan_bis import Arrival
 from bushexa.db.repo_arrival import BusArrivalRepo
+from bushexa.time_utils import KST, Clock, KSTClock
 
 logger = logging.getLogger("bushexa.api_clients.cached_arrival")
 
@@ -28,15 +30,33 @@ class CachedArrivalClient:
     poller가 ``[asdict(a) for a in arrivals]`` 형태로 저장하므로, payload의 dict를 그대로
     ``Arrival``로 복원한다. cache 미스(아직 폴링 전/해당 정류장 없음)는 ``[]``로 처리한다 —
     라이브 클라이언트가 오류 시 ``[]``을 반환하던 것과 동일한 graceful 동작(ADR-013).
+
+    ``max_age_seconds`` 를 주면 그보다 오래된 스냅샷은 '지금 도착정보'로 내지 않는다(``[]``). poller 는 호출이
+    실패하면 캐시를 덮지 않으므로, 이 제한이 없으면 장애 동안 지난 도착정보가 지금 것처럼 보인다.
     """
 
-    def __init__(self, repo: BusArrivalRepo):
+    def __init__(self, repo: BusArrivalRepo, *, max_age_seconds: float | None = None,
+                 clock: Clock | None = None):
         self._repo = repo
+        self._max_age = max_age_seconds
+        self._clock = clock or KSTClock()
+
+    def _is_stale(self, stop_id: str, fetched_at: str) -> bool:
+        if self._max_age is None:
+            return False
+        try:
+            at = datetime.datetime.fromisoformat(fetched_at)
+        except (TypeError, ValueError):
+            logger.warning("cache fetched_at 형식 오류 stop=%s: %r", stop_id, fetched_at)
+            return True
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=KST)
+        return (self._clock.now() - at).total_seconds() > self._max_age
 
     def fetch_arrivals(self, stop_id: str, *, page: int = 1, rows: int = 50) -> list[Arrival]:
         # page/rows는 라이브 클라와 시그니처 호환을 위해 받되, cache는 전체 스냅샷이라 무시.
         snapshot = self._repo.get(stop_id)
-        if snapshot is None or not snapshot.payload:
+        if snapshot is None or not snapshot.payload or self._is_stale(stop_id, snapshot.fetched_at):
             return []
         out: list[Arrival] = []
         for item in snapshot.payload:
