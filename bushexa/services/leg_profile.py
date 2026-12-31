@@ -20,7 +20,12 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Iterable, NamedTuple
 
-from bushexa.data.constants import KTX_LEG_MAX_MIN, KTX_LEG_MIN_SAMPLES, KTX_LEGS
+from bushexa.data.constants import (
+    KTX_LEG_MAX_MIN,
+    KTX_LEG_MIN_SAMPLES,
+    KTX_LEGS,
+    RETIRED_STOP_IDS,
+)
 from bushexa.fileio import atomic_write_json, read_json
 from bushexa.time_utils import get_weekday
 
@@ -50,6 +55,11 @@ def parse_log_time(value: str) -> datetime.datetime | None:
     return None
 
 
+def _current_stop_id(stop_id: str) -> str:
+    """지난 기록의 옛 정류장 ID → 지금 ID(구간 정의는 새 ID 만 쓴다)."""
+    return RETIRED_STOP_IDS.get(stop_id, stop_id)
+
+
 def read_tsv_passages(path, route_ids: set[str]) -> list[Passage]:
     """레거시·현행 ``logs.tsv``(time, stop_id, route_id, vehicle_number, …)에서 대상 노선만 읽는다."""
     out: list[Passage] = []
@@ -60,7 +70,7 @@ def read_tsv_passages(path, route_ids: set[str]) -> list[Passage]:
             at = parse_log_time(row.get("time") or "")
             if at is None or not row.get("stop_id") or not row.get("vehicle_number"):
                 continue
-            out.append(Passage(at, row["stop_id"], row["route_id"], row["vehicle_number"]))
+            out.append(Passage(at, _current_stop_id(row["stop_id"]), row["route_id"], row["vehicle_number"]))
     return out
 
 
@@ -76,7 +86,7 @@ def read_db_passages(conn, route_ids: set[str]) -> list[Passage]:
     for idx, stop_id, route_id, vehicle in cur.fetchall():
         at = parse_log_time(idx or "")
         if at is not None and stop_id and vehicle:
-            out.append(Passage(at, stop_id, route_id, vehicle))
+            out.append(Passage(at, _current_stop_id(stop_id), route_id, vehicle))
     return out
 
 

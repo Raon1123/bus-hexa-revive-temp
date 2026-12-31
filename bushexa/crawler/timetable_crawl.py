@@ -122,7 +122,7 @@ def _busno_directions() -> dict[str, list[tuple[str, str, int]]]:
 def crawl_all_timetables(client, *, vacation: bool = False, out_dir=None,
                          on_progress=None, days=(0, 1, 2), attempts: int = 3,
                          only=None, sleep=_time.sleep) -> dict[str, Path]:
-    """전 노선 시간표를 재크롤해 ``{busno}.json`` 들(UNIST 5개 + 5001)을 atomic하게 기록한다. {busno: path} 반환.
+    """전 노선 시간표를 재크롤해 ``{busno}.json`` 들(UNIST 6개 + 수집 전용 노선)을 atomic하게 기록한다. {busno: path} 반환.
 
     노선 단위 격리(ADR-013 결정 2): 한 노선의 *수집* 실패는 로그 후 다음 노선으로 계속하고,
     그 노선 파일은 쓰지 않는다(부분 시간표로 기존 데이터 덮어쓰기 금지). 전부 끝난 뒤 실패가

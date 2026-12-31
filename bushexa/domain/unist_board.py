@@ -181,7 +181,7 @@ def get_unist_board_data(
     #      → 경유 정류소 실시간 데이터 사용
     # from: UNIST가 departure인 노선 = 713/743/753/1115 UNIST→명촌/꽃바위
     #       → 시간표만 사용
-    # 513 양방향(2개) + UNIST 출발 4개 = 6개 카드
+    # 513 양방향(2개) + UNIST 출발 5개(713/743/753/1115/1413) = 7개 카드
     via_cards: list[BusCard] = []
     from_cards: list[BusCard] = []
 
@@ -218,10 +218,9 @@ def get_unist_board_data(
                 weekday=weekday,
                 visualize=visualize,
             ))
-        # 713/743/753/1115의 명촌/꽃바위 출발 routes는 보드에 포함하지 않음
+        # 713/743/753/1115/1413의 명촌/꽃바위 출발 routes는 보드에 포함하지 않음
 
-    # via 2 + from 4 = 6 카드 (F07 §4.4: "via 1 + from 5"는 다른 분류 방식)
-    # 실제로는 513 양방향(2) + UNIST 출발 4개(713/743/753/1115) = 6개
-    cards = via_cards[:2] + from_cards[:4]
+    # 개수는 ROUTEID 가 정한다(노선이 늘어도 카드가 잘리지 않게 자르지 않는다).
+    cards = via_cards + from_cards
 
     return UnistBoardSnapshot(cards=cards, bis_error=bis_error)

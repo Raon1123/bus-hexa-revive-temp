@@ -3,12 +3,12 @@ from __future__ import annotations
 
 
 def test_all_symbols_importable():
-    """constants에서 7개 공개 심볼이 ImportError 없이 로드되고 ROUTEID 길이가 정확히 10인지."""
+    """constants에서 7개 공개 심볼이 ImportError 없이 로드되고 ROUTEID 길이가 정확히 12(UNIST 6개 노선 양방향)인지."""
     from bushexa.data.constants import (  # noqa: F401
         ROUTEID, STOP_IDS, SERACH_STOPS, VIA_STOPS, UNISTBUS, ULSAN_CITYCODE, ULSAN_PREFIX,
     )
 
-    assert len(ROUTEID) == 10
+    assert len(ROUTEID) == 12
 
 
 def test_routeid_stops_subset_of_stop_ids():

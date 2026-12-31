@@ -14,7 +14,7 @@ from bushexa.crawler.timetable_crawl import (
     crawl_route_day,
 )
 
-BUSNOS = {"513", "713", "743", "753", "1115", "5001", "1224", "523", "318", "314", "413", "543"}   # 5001·1224·523 등: 수집 전용(EXTRA_TIMETABLE_BUSES·VIA_STATION_ROUTES)
+BUSNOS = {"513", "713", "743", "753", "1115", "1413", "5001", "1224", "523", "318", "314", "413", "543"}   # 5001·1224·523 등: 수집 전용(EXTRA_TIMETABLE_BUSES·VIA_STATION_ROUTES)
 
 
 class FakeTimetableClient:
@@ -36,7 +36,7 @@ class FakeTimetableClient:
 
 
 def test_writes_five_routes(tmp_path):
-    """mock 시간표 응답으로 재크롤을 돌리면 UNIST 5개 노선 + 5001·1224 JSON이 atomic하게 기록되고 각 파일이
+    """mock 시간표 응답으로 재크롤을 돌리면 UNIST 6개 노선 + 5001·1224 JSON이 atomic하게 기록되고 각 파일이
     valid JSON(요일 키 0/1/2)인지 검증한다."""
     client = FakeTimetableClient([TimetableRow("05:30", 1), TimetableRow("06:15", 2)], total=2)
 
