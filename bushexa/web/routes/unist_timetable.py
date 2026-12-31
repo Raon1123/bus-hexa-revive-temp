@@ -3,6 +3,7 @@
 GET /timetable?day=&view=   day=0 평일, 1=토, 2=일/공휴일. 없으면 오늘(지난 시각·다음 버스를 표시하고 60초마다 갱신).
                             보기 방식은 A(시간순)·B(노선별 열) 중 하나: ?view=a|b > 쿠키 > 무작위.
                             노출·전환을 센다(services/timetable_ab).
+POST /timetable/event        브라우저가 보내는 머무른 시간(services/ab_dwell).
 GET /partial/timetable      HTMX 60초 갱신 조각(오늘만). A/B 노출로 세지 않고 쿠키도 건드리지 않는다.
 
 도메인 호출: bushexa.domain.unist_timetable.get_full_timetable_data(weekday, clock, timetable_provider=...)
@@ -15,10 +16,10 @@ import logging
 import secrets
 import sqlite3
 
-from flask import Blueprint, current_app, make_response, render_template, request
+from flask import Blueprint, abort, current_app, make_response, render_template, request
 
 from bushexa.domain.unist_timetable import get_full_timetable_data
-from bushexa.services import timetable_ab
+from bushexa.services import ab_dwell, timetable_ab
 from bushexa.services.board_support import regular_timetable_provider, timetable_provider_for
 from bushexa.services.holiday_service import read_effective_holidays
 from bushexa.services.leg_profile import default_profile_path, load_profile
@@ -106,9 +107,23 @@ def timetable_partial() -> str:
     return render_template("partial/timetable.html", variant=variant, **_context(None))
 
 
-def _count(config, event: str, today) -> None:
+@bp.route("/timetable/event", methods=["POST"])
+def timetable_event():
+    """머무른 시간 1건(sendBeacon). 형식이 틀리면 400, 기록 실패는 로그 후 204."""
+    event = ab_dwell.event_from_form(ab_dwell.TIMETABLE, request.form)
+    if event is None:
+        abort(400)
+    _count(current_app.config["BUSHEXA_CONFIG"], event, KSTClock().now().date(), _record_dwell)
+    return "", 204
+
+
+def _record_dwell(db_path, event: str, today) -> None:
+    ab_dwell.record(db_path, ab_dwell.TIMETABLE, event, today)
+
+
+def _count(config, event: str, today, record=None) -> None:
     # 카운터는 부가 기능이다. DB·파일 오류로 페이지를 깨뜨리지 않되 반드시 로그한다.
     try:
-        timetable_ab.record(timetable_ab.db_path_for(config), event, today)
+        (record or timetable_ab.record)(timetable_ab.db_path_for(config), event, today)
     except (OSError, sqlite3.Error):
         log.exception("timetable_ab 기록 실패: %s", event)

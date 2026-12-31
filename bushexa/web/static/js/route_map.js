@@ -142,6 +142,7 @@
             });
             document.cookie = "route_map_view=" + to + "; max-age=7776000; path=/; SameSite=Lax";
             beacon("switch_to_" + to);
+            document.dispatchEvent(new CustomEvent("ab:switch", { detail: to }));  // ab_dwell.js
         });
     });
 

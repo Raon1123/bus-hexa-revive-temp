@@ -150,6 +150,11 @@ def _create_tables(conn: sqlite3.Connection) -> None:
         conn.execute(ddl)
 
 
+def window_start(today: date, days: int) -> str:
+    """오늘을 포함한 최근 days일의 첫날."""
+    return (today - timedelta(days=days - 1)).isoformat()
+
+
 def _cutoff(today: date) -> str:
     return (today - timedelta(days=KEEP_DAYS)).isoformat()
 
@@ -229,7 +234,7 @@ def record(db_path, event: str, today: date, *, events=EVENTS) -> None:
         conn.execute(_UPSERT, (day, event))
 
 
-def _load(db_path, legacy_json, today: date, events) -> dict:
+def load_counts(db_path, legacy_json, today: date, events) -> dict:
     """보존 기간 안의 ``events`` 행만 읽는다(같은 표를 쓰는 다른 A/B 테스트의 행은 뺀다). 이관이 실패하면 로그만 남기고(완료 표시 없음) 테이블 값을 읽는다."""
     conn = _connect(db_path)
     try:
@@ -250,8 +255,8 @@ def _load(db_path, legacy_json, today: date, events) -> dict:
 def summary(db_path, today: date, days: int = 7, legacy_json=None, *,
             events=EVENTS, arms=ARMS) -> dict:
     """관리자 화면용 요약: 이벤트별 (최근 days일, 전체) 합계, 방식별 노출·전환·전환율."""
-    data = _load(db_path, legacy_json, today, events)
-    since = (today - timedelta(days=days - 1)).isoformat()
+    data = load_counts(db_path, legacy_json, today, events)
+    since = window_start(today, days)
     rows = []
     for ev, (variant, desc) in events.items():
         total = sum(int(v.get(ev, 0)) for v in data.values() if isinstance(v, dict))
