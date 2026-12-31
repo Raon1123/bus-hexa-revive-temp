@@ -17,7 +17,8 @@ def test_cli_prints_transfer_bus_numbers_and_excluded_buses(tmp_path, monkeypatc
     monkeypatch.setenv("BUSHEXA_TIMETABLE_DIR", str(ROOT / "data" / "timetable"))
     data_dir = tmp_path / "data"
     data_dir.mkdir()
-    shutil.copy(ROOT / "data" / "ktx_leg_profile.json", data_dir / "ktx_leg_profile.json")
+    shutil.copy(ROOT / "tests" / "fixtures" / "ktx" / "leg_profile_before_passages.json",
+                data_dir / "ktx_leg_profile.json")
     today = KSTClock().now().date()
     day = today.isoformat()
     train = {"no": "69", "grade": "KTX", "dep": f"{day}T12:00:00+09:00", "arr": f"{day}T12:20:00+09:00"}

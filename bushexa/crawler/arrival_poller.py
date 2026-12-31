@@ -197,9 +197,8 @@ def run_arrival_poller(config, *, repo=None, client=None, clock=None, sleep=None
                 passage = PassageRecorder(StopPassageRepo(conn))
         if client is None:
             client = UlsanBisClient(config.api_key)
-            # 추가 정류장은 연결을 재사용해, 기존 정류장 조회가 맺는 새 연결 수에 거의 보태지 않는다.
-            extra_client = UlsanBisClient(config.api_key, reuse_connection=True,
-                                          timeout=PASSAGE_FETCH_TIMEOUT_SECONDS)
+            # 추가 정류장은 기존 정류장 갱신을 붙잡지 않도록 시간 초과를 짧게 둔다.
+            extra_client = UlsanBisClient(config.api_key, timeout=PASSAGE_FETCH_TIMEOUT_SECONDS)
 
     cycles = 0
     while not stop_event.is_set():

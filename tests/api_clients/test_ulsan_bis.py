@@ -218,22 +218,25 @@ def test_strict_fetch_accepts_empty_stop():
     assert client.fetch_arrivals_strict("196040236") == []
 
 
-@pytest.mark.parametrize("reuse, sessions", [(True, 1), (False, 3)])
-def test_reuse_connection_keeps_one_session(monkeypatch, reuse, sessions):
-    """울산 서버는 새 연결이 몰리면 막는다 — reuse_connection 이면 세 번 조회해도 세션(연결 묶음)은 하나,
-    기본값은 지금까지처럼 호출마다 새 세션이다."""
+def test_all_fetches_share_one_session(monkeypatch):
+    """울산 서버는 새 연결이 몰리면 막는다 — 도착정보·시간표를 여러 번 조회해도 세션(연결 묶음)은 하나다."""
     used = []
+    bodies = {"getBusArrivalInfo": "arrival_no_bus.xml", "BusTimetable": "timetable_normal.xml"}
 
     class _Response:
         status_code = 200
-        content = (FIXTURES / "arrival_no_bus.xml").read_bytes()
 
-    def _request(self, *args, **kwargs):
+        def __init__(self, url):
+            self.content = (FIXTURES / next(v for k, v in bodies.items() if k in url)).read_bytes()
+
+    def _request(self, method, url, **kwargs):
         used.append(self)                      # 객체를 붙들어 id 재사용을 막는다
-        return _Response()
+        return _Response(url)
 
     monkeypatch.setattr(requests.Session, "request", _request)
-    client = UlsanBisClient("key", reuse_connection=reuse)
-    for _ in range(3):
-        assert client.fetch_arrivals_strict("196040236") == []
-    assert len({id(s) for s in used}) == sessions
+    client = UlsanBisClient("key")
+    client.fetch_arrivals_strict("196040236")
+    client.fetch_arrivals_strict("196040205")
+    client.fetch_timetable("513", 0)
+    client.fetch_timetable_page("513", 0)
+    assert len(used) == 4 and len({id(s) for s in used}) == 1

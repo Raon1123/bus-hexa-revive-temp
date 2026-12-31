@@ -224,7 +224,7 @@ def test_ktx_page_names_buses_still_waiting_for_records(client):
 
     c, data_dir = client
     _put_train(data_dir, "NAT014445-NATH13717", "11:40", "12:00")
-    repo = Path(__file__).resolve().parents[2] / "data" / "ktx_leg_profile.json"
+    repo = Path(__file__).resolve().parents[1] / "fixtures" / "ktx" / "leg_profile_before_passages.json"
     atomic_write_json(data_dir / "ktx_leg_profile.json", json.loads(repo.read_text(encoding="utf-8")))
     for lang, head in (("ko", "아직 계산에 넣지 않은 버스"), ("en", "Not included yet")):
         html = c.get(f"/ktx?dir=in&to=busan&lang={lang}").data.decode()

@@ -25,11 +25,12 @@ TODAY = datetime.date(2026, 12, 31)
 
 @pytest.fixture
 def real_config(tmp_path, monkeypatch):
-    """저장소의 실제 시간표·구간 소요 프로필과 매시 열차가 있는 가짜 철도 시간표."""
+    """저장소의 실제 시간표, 통과 기록이 쌓이기 전 소요 프로필(고정 사본), 매시 열차가 있는 가짜 철도 시간표."""
     monkeypatch.setenv("BUSHEXA_TIMETABLE_DIR", str(ROOT / "data" / "timetable"))
     data_dir = tmp_path / "data"
     data_dir.mkdir()
-    shutil.copy(ROOT / "data" / "ktx_leg_profile.json", data_dir / "ktx_leg_profile.json")
+    shutil.copy(ROOT / "tests" / "fixtures" / "ktx" / "leg_profile_before_passages.json",
+                data_dir / "ktx_leg_profile.json")
     day = TODAY.isoformat()
     pairs = {}
     for key, minute in (("NATH13717-NAT014445", 5), ("NAT014445-NATH13717", 35)):

@@ -12,7 +12,13 @@ import requests
 from bushexa.api_clients.errors import UlsanBisError
 from bushexa.api_clients.ulsan_bis import Arrival
 from bushexa.crawler.arrival_poller import PassageRecorder, _fetch_extra, run_arrival_poller
-from bushexa.data.constants import PASSAGE_AUX_STOPS, PASSAGE_EXTRA_STOPS, PASSAGE_STOPS, SERACH_STOPS
+from bushexa.data.constants import (
+    PASSAGE_AUX_STOPS,
+    PASSAGE_EXTRA_STOPS,
+    PASSAGE_FETCH_TIMEOUT_SECONDS,
+    PASSAGE_STOPS,
+    SERACH_STOPS,
+)
 from bushexa.db.repo_passage import StopPassageRepo
 from bushexa.db.schema import create_schema
 from bushexa.time_utils import KST
@@ -182,17 +188,17 @@ def test_existing_database_gets_the_new_table(tmp_path):
     assert conn.execute("SELECT COUNT(*) FROM bus_timelog").fetchone() == (1,)
 
 
-def test_only_extra_stops_reuse_the_connection(tmp_path, monkeypatch):
-    """운영 경로(클라이언트 주입 없음)에서 추가 12곳만 연결을 재사용하는 클라이언트로 부른다.
-    기존 정류장의 호출 방식·호출량은 바꾸지 않는다."""
-    calls: dict[bool, list[str]] = {True: [], False: []}
+def test_extra_stops_use_a_short_timeout(tmp_path, monkeypatch):
+    """운영 경로(클라이언트 주입 없음)에서 추가 12곳은 시간 초과가 짧은 클라이언트로, 기존 정류장은
+    기본 시간 초과로 부른다 — 추가 조회가 기존 정류장 갱신을 붙잡지 않게."""
+    calls: dict[object, list[str]] = {None: [], PASSAGE_FETCH_TIMEOUT_SECONDS: []}
 
     class _Client:
-        def __init__(self, api_key, *, reuse_connection=False, timeout=None):
-            self.reuse = reuse_connection
+        def __init__(self, api_key, *, timeout=None):
+            self.timeout = timeout
 
         def fetch_arrivals_strict(self, stop_id):
-            calls[self.reuse].append(stop_id)
+            calls[self.timeout].append(stop_id)
             return []
 
     monkeypatch.setattr("bushexa.api_clients.ulsan_bis.UlsanBisClient", _Client)
@@ -200,8 +206,8 @@ def test_only_extra_stops_reuse_the_connection(tmp_path, monkeypatch):
     clock = _Clock()
     run_arrival_poller(config, clock=clock, sleep=clock.sleep, stop_event=threading.Event(),
                        max_cycles=1, poll_seconds=10)
-    assert sorted(calls[True]) == sorted(PASSAGE_EXTRA_STOPS)
-    assert calls[False] == list(SERACH_STOPS)
+    assert sorted(calls[PASSAGE_FETCH_TIMEOUT_SECONDS]) == sorted(PASSAGE_EXTRA_STOPS)
+    assert calls[None] == list(SERACH_STOPS)
 
 
 def test_extra_round_stops_on_network_error_and_resumes(tmp_path):

@@ -56,7 +56,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     "nav.ktx":              {"ko": "KTX 연계표",         "en": "KTX Connections"},
 
     # ── 요일별 KTX 연계표 (/ktx) ──
-    "ktx.title":            {"ko": "KTX 연계표", "en": "KTX ↔ Bus 513 Connections"},
+    "ktx.title":            {"ko": "KTX 연계표", "en": "KTX ↔ Bus Connections"},
     "ktx.intro.out":         {"ko": "울산역에서 떠나는 KTX마다 출발 {transfer}분 전까지 울산역에 닿는 가장 늦은 버스입니다.", "en": "For each KTX from Ulsan Station: the latest bus reaching the station {transfer} min before departure."},
     "ktx.intro.in":          {"ko": "울산역에 도착하는 KTX마다 {transfer}분 뒤부터 탈 수 있는 첫 버스입니다.", "en": "For each KTX arriving at Ulsan Station: the first bus you can take {transfer} min after arrival."},
     "ktx.form.station":     {"ko": "울산역 환승 최소", "en": "Min. transfer at Ulsan Stn"},
