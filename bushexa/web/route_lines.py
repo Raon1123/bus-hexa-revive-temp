@@ -34,6 +34,10 @@ STOP_LABEL: dict[str, str] = {
     "태화강역": "태화강역 (동해선)",
     "태화강역광장": "태화강역광장 (역 앞)",
 }
+# 같은 노드라도 노선에 따라 지나는 곳이 다른 표시명. 1413 은 선바위교를 지나지 않는다.
+LINE_STOP_LABEL: dict[tuple[str, str], str] = {
+    ("1413", "구영"): "구영리 (우미린)",
+}
 
 
 @dataclass(frozen=True)
@@ -91,7 +95,7 @@ def build_route_lines(today: date | None = None) -> list[LineView]:
             href = f"/busno?bus={line}" if key == "UNIST" else (link[0] if link else None)
             stops.append(StopView(
                 key=key,
-                label=STOP_LABEL.get(key, NODES[key].label or key),
+                label=LINE_STOP_LABEL.get((line, key)) or STOP_LABEL.get(key, NODES[key].label or key),
                 href=href,
                 is_unist=(key == "UNIST"),
                 is_branch=(key in ("범서중", "구영")),

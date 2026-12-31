@@ -29,13 +29,20 @@ from bushexa.web.route_lines import build_route_lines
 def test_route_lines_order_and_links():
     """B 목록은 노선 번호순이고, UNIST 는 시간표로, 나머지 링크는 /stops 조회 가능한 정류소로 간다."""
     lines = build_route_lines(date(2026, 10, 3))
-    assert [ln.line for ln in lines] == ["513", "713", "743", "753", "1115"]
+    assert [ln.line for ln in lines] == ["513", "713", "743", "753", "1115", "1413"]
     for ln in lines:
         unist = [s for s in ln.stops if s.is_unist]
         assert len(unist) == 1 and unist[0].href == f"/busno?bus={ln.line}"
         for s in ln.stops:
             if s.href and s.href.startswith("/stops?stop_id="):
                 assert s.href.split("=", 1)[1] in SERACH_STOPS
+
+
+def test_route_lines_1413_label():
+    """구영리 표시명은 지나는 길을 따른다. 1413 은 선바위교를 지나지 않아 '선바위'를 붙이지 않는다."""
+    labels = {ln.line: {s.key: s.label for s in ln.stops} for ln in build_route_lines(date(2026, 12, 31))}
+    assert labels["1413"]["구영"] == "구영리 (우미린)"
+    assert labels["753"]["구영"] == "구영리 (선바위·우미린)"
 
 
 def test_route_lines_upcoming_notes():
@@ -87,10 +94,11 @@ def test_info_page_has_map_and_list(app):
     """/info 는 지도·칩·패널·목록 카드·전환 링크·스크립트를 모두 담되, 고른 쪽만 보인다(다른 쪽 hidden)."""
     html = app.test_client().get("/info?view=a").get_data(as_text=True)
     assert '<svg class="route-svg"' in html
-    assert html.count('class="route-chip"') >= 5
+    assert html.count('class="route-chip"') >= 6
     assert 'class="route-map-panel"' in html
-    assert html.count('<section class="route-card') == 5
+    assert html.count('<section class="route-card') == 6
     assert 'href="/busno?bus=743"' in html
+    assert 'href="/busno?bus=1413"' in html
     assert f'href="/stops?stop_id={ROUTE_MAP_STOP_LINK["천상"]}"' in html
     assert 'href="?view=b"' in html and "js/route_map.js" in html
     assert '<div class="route-view" data-view="a" >' in html

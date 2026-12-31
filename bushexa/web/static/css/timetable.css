@@ -2,7 +2,8 @@
  * 버스 색상은 .bus-{N} 클래스로 적용 (인라인 style="color:" 금지 — AC-2)
  * BUS_COLORS 출처: infopages/unist_timetable.py (legacy 소스)
  *   513: #D32F2F (Red), 713: #388E3C (Green), 743: #1976D2 (Blue)
- *   753: #7B1FA2 (Purple), 1115: #F57C00 (Orange)
+ *   753: #7B1FA2 (Purple), 1115: #F57C00 (Orange),
+ *   1413: #00838F (Teal)
  */
 
 .timetable-grid {
@@ -57,6 +58,7 @@
 .bus-743  { background-color: #1976D2; }   /* Blue */
 .bus-753  { background-color: #7B1FA2; }   /* Purple */
 .bus-1115 { background-color: #F57C00; }   /* Orange */
+.bus-1413 { background-color: #00838F; }   /* Teal */
 
 /* Bus legend row */
 .bus-legend {

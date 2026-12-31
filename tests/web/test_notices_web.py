@@ -129,6 +129,27 @@ def test_board_shows_both_route_change_notices(app):
     assert "743번은" in html and "1115번은" in html
 
 
+def test_seed_1413_notice_until_show_until(app):
+    """1413 신설 공지는 시행일 없이 확인일(2026-12-31, 표시 시작)부터 2027-01-31 까지만 보이고,
+    다른 노선 화면에는 없다."""
+    client = app.test_client()
+    with freeze_time("2027-01-31T23:00:00+09:00"):
+        shown = _html(client, "/busno?bus=1413")
+        english = _html(client, "/busno?bus=1413&lang=en")
+        other = _html(client, "/busno?bus=713")
+    with freeze_time("2027-02-01T00:00:00+09:00"):
+        gone = _html(client, "/busno?bus=1413")
+    with freeze_time("2026-12-30T23:59:00+09:00"):
+        early = _html(client, "/busno?bus=1413")
+    assert "1413번(UNIST" not in early
+    assert "1413번(UNIST ↔ 꽃바위, 울산대교 경유) 노선이 신설되었습니다" in shown
+    assert "New bus 1413 (UNIST ↔ Kkotbawi via Ulsan Bridge)" in english
+    assert "1413번(UNIST" not in other and "1413번(UNIST" not in gone
+    seed = json.loads(N.SEED_PATH.read_text(encoding="utf-8"))
+    entry = next(e for e in seed if e["id"] == "1413-new-2026")
+    assert entry["effective_from"] is None and "{date}" not in entry["text"]["ko"]   # 시행일 미상
+
+
 @freeze_time("2026-10-02T12:00:00+09:00")
 def test_info_surface_not_in_seed_targets(app):
     """seed 공지는 info 화면을 대상으로 하지 않는다(info 본문에 같은 안내가 이미 있음)."""
