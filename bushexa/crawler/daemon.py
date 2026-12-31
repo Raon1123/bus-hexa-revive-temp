@@ -67,8 +67,7 @@ def make_tsv_sink(path) -> Callable:
 def tracked_stops_by_route() -> dict[str, set[str]]:
     """TRACKED_ROUTES[rid][3](추적 정류장 목록)을 ``{route_id: set(node_id)}``로 변환.
 
-    UNIST 경유 노선(ROUTEID)에 수집 전용 노선(EXTRA_TRACKED_ROUTES, 예: 1224)과 울산역 경유 버스
-    (VIA_STATION_ROUTES)를 더한 것이다.
+    UNIST 경유 노선(ROUTEID)에 수집 전용 노선(EXTRA_TRACKED_ROUTES, 예: 1224)을 더한 것이다.
     """
     return {rid: set(meta[3]) for rid, meta in TRACKED_ROUTES.items()}
 

@@ -15,7 +15,7 @@ from bushexa.crawler.timetable_crawl import (
     crawl_route_day,
 )
 
-BUSNOS = {"513", "713", "743", "753", "1115", "1413", "5001", "1224", "523", "318", "314", "413", "543"}   # 5001·1224·523 등: 수집 전용(EXTRA_TIMETABLE_BUSES·VIA_STATION_ROUTES)
+BUSNOS = {"513", "713", "743", "753", "1115", "1413", "5001", "1224", "523", "318", "314", "327", "413", "543"}   # 5001·1224·523 등: 수집 전용(EXTRA_TIMETABLE_BUSES·VIA_STATION_ROUTES)
 
 
 class FakeTimetableClient:

@@ -27,26 +27,45 @@ from bushexa.services.leg_profile import Passage, build_leg_profile
 _TIMETABLE_DIR = Path(__file__).resolve().parents[2] / "data" / "timetable"
 
 
-def test_via_station_buses_are_tracked_but_not_unist_routes():
-    """울산역 경유 8개 방향은 govtrack 이 따라가고(총 24), UNIST 게시판·시간표 기준(ROUTEID)에는 섞이지 않는다."""
+def test_via_station_buses_are_not_polled_by_tago():
+    """울산역 경유 10개 방향은 govtrack(TAGO 노선별 조회)이 쫓지 않고(총 16 그대로), UNIST 게시판·시간표
+    기준(ROUTEID)에도 섞이지 않는다 — 노선을 늘려 호출량이 다시 불어나는 것을 막는다(명세 §3.0)."""
     tracked = tracked_stops_by_route()
-    assert len(tracked) == 24 and set(VIA_STATION_ROUTES) <= set(tracked)
+    assert len(tracked) == 16 and not set(VIA_STATION_ROUTES) & set(tracked)
+    assert len(VIA_STATION_ROUTES) == 10
     assert not set(VIA_STATION_ROUTES) & set(ROUTEID)
     assert [s for meta in VIA_STATION_ROUTES.values() for s in meta[3] if not STOP_IDS.get(s)] == []
 
 
 def test_running_list_hides_only_station_buses_that_skip_unist():
-    """선택 목록에서 빠지는 것은 523 명촌 방면·314 율리 방면·5001 양방향뿐 — 1224 처럼 울산역 버스가 아닌 노선은 남는다."""
+    """선택 목록에서 빠지는 것은 5001 양방향뿐 — 1224 처럼 울산역 버스가 아닌 노선은 남는다."""
     public = public_running_routes()
-    assert set(TRACKED_ROUTES) - set(public) == {"196000435", "196000716", "196000455", "196000456"}
-    assert {"195000247", "195000248", "196900710"} <= set(public)
+    assert set(TRACKED_ROUTES) - set(public) == {"196000455", "196000456"}
+    assert {"195000247", "195000248", "196000421"} <= set(public)
     assert all(serves_unist(meta[3]) for meta in ROUTEID.values())
 
 
+def test_via_station_unist_judgement():
+    """표출 판정(serves_unist): 523 명촌 방면·314 율리 방면만 UNIST 에 서지 않고, 327 은 양방향 모두 선다."""
+    hidden = {rid for rid, meta in VIA_STATION_ROUTES.items() if not serves_unist(meta[3])}
+    assert hidden == {"196000435", "196000716"}
+    assert [VIA_STATION_ROUTES[r][:3] for r in ("196900818", "196900819")] == [
+        ("327", "명촌 방면", "삼남"), ("327", "삼남 방면", "명촌")]
+
+
+def test_327_timetable_is_20_runs_each_way():
+    """327 시간표는 요일마다 양방향 20회, 05:30~22:30 — 방향이 뒤바뀌거나 잘려 저장되는 것을 막는다(명세 §1.3)."""
+    data = json.loads((_TIMETABLE_DIR / "327.json").read_text(encoding="utf-8"))
+    for day in ("0", "1", "2"):
+        assert {k: (len(v), v[0], v[-1]) for k, v in data[day].items()} == {
+            "삼남": (20, "05:30", "22:30"), "명촌": (20, "05:30", "22:30")}
+
+
 def test_every_leg_uses_tracked_stops_and_has_label():
-    """구간의 두 정류장은 그 노선의 추적 정류장이어야 통과기록이 쌓인다. 근사 구간은 있는 구간만 가리키고 표시 이름이 있다."""
+    """구간의 두 정류장은 그 노선의 정류장 목록에 있어야 한다. 근사 구간은 있는 구간만 가리키고 표시 이름이 있다."""
+    routes = {**TRACKED_ROUTES, **VIA_STATION_ROUTES}
     bad = [name for name, (rid, a, b) in KTX_LEGS.items()
-           if a not in TRACKED_ROUTES[rid][3] or b not in TRACKED_ROUTES[rid][3]]
+           if a not in routes[rid][3] or b not in routes[rid][3]]
     assert bad == []
     assert set(KTX_LEGS) <= set(KTX_LEG_LABELS)
     assert {p for parts in KTX_LEG_PROXIES.values() for p in parts} <= set(KTX_LEGS)
@@ -59,7 +78,7 @@ def test_jinmok_trunks_legs_and_timetable_keys():
     for busno, (out_key, to_jinmok, to_station), (in_key, to_station_in, to_jinmok_in) in JINMOK_TRUNKS:
         for leg in (to_jinmok, to_station, to_station_in, to_jinmok_in):
             if leg is not None:
-                assert TRACKED_ROUTES[KTX_LEGS[leg][0]][0] == busno, leg
+                assert {**TRACKED_ROUTES, **VIA_STATION_ROUTES}[KTX_LEGS[leg][0]][0] == busno, leg
         assert (KTX_LEGS[to_jinmok][2], KTX_LEGS[to_station][1]) == ("196040236", "196040236")
         assert KTX_LEGS[to_station][2] in ("196015429", "196015415")
         assert KTX_LEGS[to_jinmok_in][1] in ("196015414", "196015416")

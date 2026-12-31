@@ -8,7 +8,6 @@ from bushexa.data.constants import (
     ROUTEID,
     STOP_IDS,
     TRACKED_ROUTES,
-    VIA_STATION_ROUTES,
 )
 from bushexa.crawler.daemon import tracked_stops_by_route
 
@@ -25,7 +24,7 @@ def test_extra_routes_stay_out_of_unist_routeid():
     """1224 는 ROUTEID(게시판·시간표·/stops 기준)에 들어가지 않는다 — UNIST 경유 노선이 아니다."""
     assert not set(EXTRA_TRACKED_ROUTES) & set(ROUTEID)
     assert all(meta[0] != "1224" for meta in ROUTEID.values())
-    assert TRACKED_ROUTES == {**ROUTEID, **EXTRA_TRACKED_ROUTES, **VIA_STATION_ROUTES}
+    assert TRACKED_ROUTES == {**ROUTEID, **EXTRA_TRACKED_ROUTES}
 
 
 def test_extra_route_stops_have_names():
