@@ -1,4 +1,4 @@
-"""도착정보 poller 의 통과 기록(명세 04 §3.0): 실패 응답 처리·12곳 추가 조회 주기·기록 실패 격리. 네트워크 없음."""
+"""도착정보 poller 의 통과 기록(명세 04 §3.0): 실패 응답 처리·14곳 추가 조회 주기·기록 실패 격리. 네트워크 없음."""
 from __future__ import annotations
 
 import datetime
@@ -109,11 +109,11 @@ def test_failed_fetch_keeps_cache_and_is_not_a_disappearance(tmp_path):
 
 
 def test_extra_stops_are_polled_every_30_seconds_and_not_cached(tmp_path):
-    """SERACH_STOPS 밖 12곳은 30초가 지난 사이클에만 끼워 부르고(10초 주기면 3번에 1번) 캐시에는 넣지 않는다.
+    """SERACH_STOPS 밖 14곳은 30초가 지난 사이클에만 끼워 부르고(10초 주기면 3번에 1번) 캐시에는 넣지 않는다.
     기존 정류장은 사이클마다 그대로 부른다."""
     client, repo, clock = _ScriptClient([]), _Repo(), _Clock()
     run(client, repo, PassageRecorder(StopPassageRepo(passage_db(tmp_path))), clock, 7)
-    assert len(PASSAGE_EXTRA_STOPS) == 12 and not set(PASSAGE_EXTRA_STOPS) & set(SERACH_STOPS)
+    assert len(PASSAGE_EXTRA_STOPS) == 14 and not set(PASSAGE_EXTRA_STOPS) & set(SERACH_STOPS)
     assert set(PASSAGE_EXTRA_STOPS) < set(PASSAGE_STOPS + PASSAGE_AUX_STOPS)
     assert {s: client.calls.count(s) for s in PASSAGE_EXTRA_STOPS} == {s: 3 for s in PASSAGE_EXTRA_STOPS}
     assert all(client.calls.count(s) == 7 for s in SERACH_STOPS)
@@ -121,7 +121,7 @@ def test_extra_stops_are_polled_every_30_seconds_and_not_cached(tmp_path):
 
 
 def test_extra_stops_rest_between_1_and_5():
-    """01시부터 05시 전까지는 추가 12곳을 부르지 않는다(경계: 00:59 부름, 01:00·04:59 쉼, 05:00 부름)."""
+    """01시부터 05시 전까지는 추가 14곳을 부르지 않는다(경계: 00:59 부름, 01:00·04:59 쉼, 05:00 부름)."""
     recorder = PassageRecorder(repo=None)
     day = datetime.datetime(2026, 6, 1, tzinfo=KST)
     due = [bool(recorder.due_stops(day.replace(hour=h, minute=m)))
@@ -189,7 +189,7 @@ def test_existing_database_gets_the_new_table(tmp_path):
 
 
 def test_extra_stops_use_a_short_timeout(tmp_path, monkeypatch):
-    """운영 경로(클라이언트 주입 없음)에서 추가 12곳은 시간 초과가 짧은 클라이언트로, 기존 정류장은
+    """운영 경로(클라이언트 주입 없음)에서 추가 14곳은 시간 초과가 짧은 클라이언트로, 기존 정류장은
     기본 시간 초과로 부른다 — 추가 조회가 기존 정류장 갱신을 붙잡지 않게."""
     calls: dict[object, list[str]] = {None: [], PASSAGE_FETCH_TIMEOUT_SECONDS: []}
 
