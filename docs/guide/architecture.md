@@ -163,7 +163,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 ## 6. 보안 설계
 
 - 관리자 인증: Argon2id(argon2-cffi). legacy PBKDF2/평문은 검증만 호환하고 로그인 시 재해시. `MANAGER_PASSWORD` env override 존재.
-- 요청 제한(2026-12, [docker/nginx.conf](../../docker/nginx.conf)): 주소당 초당 20회 + 묶음 100, 동시 요청 50. `BUSHEXA_RATE_LIMIT` 이 `log`(기본)면 거절하지 않고 `logs/ratelimit.log`(10MB × 4, IP 포함)에만 적고, `on` 이면 429 로 거절한다. 요청을 끝내지 않는 연결은 항상 10초 뒤 끊는다. 접속자 주소는 nginx 가 덮어쓴 `X-Forwarded-For` 를 앱이 읽는다(`BUSHEXA_TRUST_PROXY`).
+- 요청 제한(2026-12, [docker/nginx.conf](../../docker/nginx.conf)): 주소당 초당 20회 + 묶음 100, 동시 요청 50. 넘친 요청은 429 로 거절하고 `logs/ratelimit.log`(10MB × 4, IP 포함)에 적는다. `BUSHEXA_RATE_LIMIT=log` 면 적기만 한다. 요청을 끝내지 않는 연결은 항상 10초 뒤 끊는다. 접속자 주소는 nginx 가 덮어쓴 `X-Forwarded-For` 를 앱이 읽는다(`BUSHEXA_TRUST_PROXY`).
 - 로그인 lockout: IP당 5회 실패 → 10s, `admin_lockout.json` 에 워커 간 공유.
 - CSRF: `/admin/*` 비-GET 전체. 폼 `csrf_token` 또는 `X-CSRFToken` 헤더, `hmac.compare_digest`(bytes 비교). 실패 400. 위치 [web/app.py](../../bushexa/web/app.py).
 - `next` 파라미터는 `_safe_next` 다층 검증([PM-007](../refactor/postmortems/PM-007-admin-login-open-redirect.md)).
@@ -190,7 +190,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `BUSHEXA_ACCESS_LOG_DAYS` | 14 | 접근 로그 파일(`logs/access-YYYY-MM-DD.log`, IP 포함) 보관 일수. 0 이면 파일로 쓰지 않는다. 정수가 아니면 기동 때 `ConfigError`(§6) |
 | `BUSHEXA_API_TIMEOUT_SECONDS` | 15 | [PM-012](../refactor/postmortems/PM-012-ulsan-api-timeout-10s.md) |
 | `BUSHEXA_WEB_WORKERS` | 2 | gunicorn |
-| `BUSHEXA_RATE_LIMIT` | log | 앞단 nginx 의 요청 제한. `on` 거절, `log` 기록만(§6). 바꾼 뒤 `down` → `up -d` |
+| `BUSHEXA_RATE_LIMIT` | on | 앞단 nginx 의 요청 제한. `on` 거절, `log` 기록만(§6). 바꾼 뒤 `down` → `up -d` |
 | `BUSHEXA_TRUST_PROXY` | 끔 | `X-Forwarded-For` 를 접속자 주소로 쓴다. `docker/supervisord.conf` 가 web 에만 켠다. `.env` 에 넣지 않는다 |
 | `BUSHEXA_ARRIVAL_POLL_SECONDS` | 7 | **현재 무효** — CLI `--poll` 기본값 7.0 이 항상 이긴다. 주기 변경은 관리자 크롤 설정으로 |
 | `BUSHEXA_{GOVTRACK,ARRIVAL}_FETCH_WORKERS` | 1 | §5.2 |

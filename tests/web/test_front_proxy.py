@@ -47,9 +47,9 @@ def test_app_is_reachable_only_through_nginx():
     assert "$proxy_add_x_forwarded_for" not in nginx
 
 
-@pytest.mark.parametrize("value, dry_run", [(None, "on"), ("log", "on"), ("on", "off"), ("yes", "on")])
+@pytest.mark.parametrize("value, dry_run", [(None, "off"), ("", "off"), ("on", "off"), ("log", "on"), ("yes", "on")])
 def test_rate_limit_switch(tmp_path, value, dry_run):
-    """BUSHEXA_RATE_LIMIT=on 일 때만 거절한다. 미설정·오타는 기록만 하고 nginx 는 그대로 뜬다."""
+    """기본은 거절이고 BUSHEXA_RATE_LIMIT=log 면 기록만 한다. 오타는 기록만 하고 nginx 는 그대로 뜬다."""
     fake = tmp_path / "nginx"
     fake.write_text("#!/bin/sh\nexit 0\n")
     fake.chmod(0o755)
