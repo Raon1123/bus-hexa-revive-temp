@@ -202,6 +202,11 @@ def crawl_all_timetables(client, *, vacation: bool = False, out_dir=None,
             logger.error("%s", exc)
             failed[busno] = exc
             continue
+        if vacation:
+            absent = sorted({dep for _rid, dep, _d in route_info} - {k for day in table.values() for k in day})
+            if absent and busno not in VIA_STATION_CLASSES:
+                logger.warning("방학 표에 없는 출발지: 노선 %s %s — 방학 기간에 이 방향은 시간표 없음으로 보입니다",
+                               busno, ", ".join(absent))
         path = out_dir / f"{busno}.json"
         fileio.atomic_write_json(path, table)  # ADR-012: 원자적 + 감사 로그
         written[busno] = path

@@ -137,7 +137,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | I-2 | 여러 프로세스/워커가 read-modify-write 하는 파일은 `locked_update_json`(fcntl). atomic write 는 **lost update 를 막지 못한다**. | fileio.py `locked_update_json` |
 | I-3 | 웹 프로세스 상태(잡, lockout 등)를 `current_app.config`·모듈 전역에 두지 않는다. gunicorn 워커가 2개 이상이다. | review #6, #9 |
 | I-4 | 공개 라우트는 외부 API 호출 금지. `board_support.arrival_client`(DB 캐시)만 사용. 예외는 관리자 recrawl·특별시간표 미리보기뿐. | ADR-010 |
-| I-5 | 날짜별 시간표는 **특별편 지정일 > 방학 기간의 방학 표 > 평상시 표** 순서로 고르고, 요일 키는 공휴일 > 요일로 정한다. `services/board_support.timetable_provider_for(운행일)` 로만 결정한다. 방학 표에 그 노선 파일이나 요일·출발지 키가 없으면 평상시 표를 쓴다. 평일·토·휴일 탭을 직접 고른 화면은 `regular_timetable_provider(오늘)` 을 써서 특별편 없이 방학 여부만 적용한다. 라우트에서 `get_timetable` 을 직접 부르지 않는다. | board_support.py, review #4·#5, #43 |
+| I-5 | 날짜별 시간표는 **특별편 지정일 > 방학 기간의 방학 표 > 평상시 표** 순서로 고르고, 요일 키는 공휴일 > 요일로 정한다. `services/board_support.timetable_provider_for(운행일)` 로만 결정한다. 방학 표 파일이 없는 노선은 평상시 표를 쓴다. 파일은 있는데 그 요일·출발지가 없으면 평상시 시각으로 채우지 않고 '시간표 없음'으로 다룬다(두 표가 섞이지 않게). 평일·토·휴일 탭을 직접 고른 화면은 `regular_timetable_provider(오늘)` 을 써서 특별편 없이 방학 여부만 적용한다. 라우트에서 `get_timetable` 을 직접 부르지 않는다. | board_support.py, review #4·#5, #43 |
 | I-6 | 시간대는 `time_utils.KST` 하나. `ZoneInfo("Asia/Seoul")` 리터럴·naive `datetime.now()` 금지. 시간 의존 코드는 `Clock` 주입. | ADR-008 |
 | I-7 | 노선·정류장 ID와 문구는 `data/constants.py` 에만 둔다(`UNIST_VIA_STOP_ID`, `ROUTEID`, `EXTRA_TRACKED_ROUTES`·`VIA_STATION_ROUTES`·`TRACKED_ROUTES`(수집 전용 노선, UNIST 화면 제외), `RETIRED_STOP_IDS`(옛 ID 기록 읽기), `VIA_STOPS`, `SERACH_STOPS`, `STOP_IDS`, `clean_stop_name`). `STOP_IDS[...]` 직접 인덱싱 금지, `.get` 사용. | ADR-011, PM-001 H3 |
 | I-8 | 데몬 루프는 예외로 죽지 않는다. 격리 단위는 cycle > route > request, 삼킨 예외는 반드시 로그. | ADR-013 |

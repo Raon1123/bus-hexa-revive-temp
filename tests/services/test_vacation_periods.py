@@ -65,14 +65,17 @@ def test_route_without_vacation_file_uses_normal_table(env):
     assert provider.vacation_hits == {"513"}
 
 
-def test_missing_key_in_vacation_table_uses_normal_table(env):
-    """방학 표에 그 요일이나 출발지 키가 없으면 같은 요일의 평상시 표를 쓴다."""
+def test_missing_key_in_vacation_table_is_unknown_not_normal(env):
+    """방학 표가 있는 노선에서 빠진 출발지·요일은 평상시 시각으로 채우지 않고 KeyError(모름)로 알린다.
+    1413 방학 표처럼 한 방향만 있을 때 두 표가 섞이면 틀린 시각이 나온다."""
     config, tt = env
     _write(tt / "513.json", _table(NORMAL, keys=("명촌", "삼남")))
     _write(vacation_timetable_dir() / "513.json", _table(VACATION, days=("0",)))
     provider = timetable_provider_for(config, START, set())
-    assert provider("513", 0, "삼남") == [NORMAL]
-    assert provider("513", 1, "명촌") == [NORMAL]
+    for day, origin in ((0, "삼남"), (1, "명촌")):
+        with pytest.raises(KeyError, match="방학 시간표에 513"):
+            provider("513", day, origin)
+    assert provider("513", 0, "명촌") == [VACATION]
 
 
 def test_special_edition_wins_over_vacation(env):

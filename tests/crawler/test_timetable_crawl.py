@@ -319,3 +319,12 @@ def test_vacation_crawl_all_empty_is_not_a_failure(tmp_path):
     assert written == {}
     assert [p.name for p in tmp_path.iterdir()] == ["713.json"]
     assert existing.read_text(encoding="utf-8") == '{"old": true}'
+
+
+def test_vacation_crawl_warns_when_an_origin_is_missing(tmp_path, caplog):
+    """방학 표에 한 방향만 오면(1413 꽃바위 출발) 받은 방향은 쓰고, 빠진 출발지를 경고로 남긴다."""
+    client = FakeTimetableClient([TimetableRow("05:00", 1)], total=1)
+    with caplog.at_level("WARNING", logger="bushexa.crawler.timetable_crawl"):
+        crawl_all_timetables(client, vacation=True, out_dir=tmp_path, only={"1413"})
+    assert json.loads((tmp_path / "1413.json").read_text(encoding="utf-8"))["0"] == {"UNIST": ["05:00"]}
+    assert "1413 꽃바위" in caplog.text

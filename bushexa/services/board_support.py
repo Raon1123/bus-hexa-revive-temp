@@ -113,7 +113,10 @@ def arrival_client(config) -> CachedArrivalClient:
 
 
 class _VacationProvider:
-    """방학 기간의 provider. 방학 표에 노선 파일이나 요일·출발지 키가 없으면 평상시 표를 읽는다.
+    """방학 기간의 provider. 방학 표 파일이 없는 노선은 평상시 표를 읽는다.
+
+    파일은 있는데 그 요일·출발지가 없으면 KeyError 다(모름). 평상시 시각으로 채우면 한 노선에 두 표가 섞인다 —
+    2026-12-31 의 1413 방학 표에는 UNIST 출발만 있고 꽃바위 출발이 없었다.
 
     ``vacation_hits`` 는 실제로 방학 표에서 읽은 노선 번호다(화면의 '방학 시간표' 표시용, 요청마다 새로 만든다).
     """
@@ -125,8 +128,10 @@ class _VacationProvider:
     def __call__(self, busno, weekday, departure):
         try:
             times = get_timetable(busno, weekday, departure, dir=self.dir)
-        except (FileNotFoundError, KeyError):
+        except FileNotFoundError:
             return get_timetable(busno, weekday, departure)
+        except KeyError:
+            raise KeyError(f"방학 시간표에 {busno} {departure} 출발이 없습니다") from None
         self.vacation_hits.add(str(busno))
         return times
 

@@ -40,7 +40,7 @@ audience: 크롤러·API 클라이언트를 수정하거나 수집 장애를 진
   - `PASSAGE_STOPS`(고정점 5 + 울산과학기술원입구 2)·`PASSAGE_AUX_STOPS`(울산역 경유 버스의 기점 다음 정류장 9) — 통과 기록을 만드는 정류장. `SERACH_STOPS` 밖의 14곳(`PASSAGE_EXTRA_STOPS`)은 30초가 지난 arrival 사이클에만 끼워 부르고(실제 간격은 30~40초) 01~05시에는 부르지 않는다. `/stops` 에는 나오지 않는다.
   - `UNIST_VIA_STOP_ID = "196040234"`.
 - 철도 역 ID(부산 루트): 열차 `RAIL_STATIONS`(울산 `NATH13717`, 태화강 `NAT750726`, 부산 `NAT014445`, 부전 `NAT750046`), 동해선 광역전철 `METRO_STATIONS`(태화강 `MTRKRK6K132`, 벡스코 `MTRKRK6K119`, 부전 `MTRKRK6K110`). 수집 구간은 `RAIL_PAIRS`·`METRO_QUERIES`. 역 목록은 `TrainInfo/GetCtyAcctoTrainSttnList`(cityCode 26·21), `SubwayInfo/GetKwrdFndSubwaySttnList` 로 확인했다.
-- 울산 시간표 `dayOfWeek`: 0 평일, 1 토, 2 일/공휴일, 3~5 방학 변형. 코드는 평상시 표 0·1·2 와 방학 표 3·4·5 를 모두 크롤한다. 방학 표는 `data/timetable_vacation/` 에 요일 키 0/1/2 로 저장하며 `time_utils.get_weekday` 의 0/1/2 와 같은 의미다. 방학 표가 전 요일 0행인 노선(327)은 방학 표가 없는 것으로 보고 파일을 쓰지 않는다(평상시 표의 전 요일 0행은 실패다).
+- 울산 시간표 `dayOfWeek`: 0 평일, 1 토, 2 일/공휴일, 3~5 방학 변형. 코드는 평상시 표 0·1·2 와 방학 표 3·4·5 를 모두 크롤한다. 방학 표는 `data/timetable_vacation/` 에 요일 키 0/1/2 로 저장하며 `time_utils.get_weekday` 의 0/1/2 와 같은 의미다. 방학 표가 전 요일 0행인 노선(327)은 방학 표가 없는 것으로 보고 파일을 쓰지 않는다(평상시 표의 전 요일 0행은 실패다). 2026-12-31 에 받은 방학 표에서 **1413 은 UNIST 출발(평일 20·휴일 18편)만 있고 꽃바위 출발이 없다**. 크롤러가 이런 노선을 경고로 남긴다.
 
 ### 1.2 매뉴얼 기준 제약
 
