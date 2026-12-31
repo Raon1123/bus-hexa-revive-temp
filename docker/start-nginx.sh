@@ -1,9 +1,9 @@
 #!/bin/sh
 # docker/start-nginx.sh — BUSHEXA_RATE_LIMIT 에 맞춰 nginx 설정을 만들고 실행한다(supervisord 의 nginx program).
-#   on = 넘친 요청 거절, log(기본) = 거절하지 않고 기록만. 그 밖의 값은 log 로 처리하고 경고한다
+#   on(기본) = 넘친 요청 거절, log = 거절하지 않고 기록만. 그 밖의 값은 log 로 처리하고 경고한다
 #   (오타 하나로 사이트가 내려가거나 사용자가 막히지 않게).
 set -eu
-case "${BUSHEXA_RATE_LIMIT:-log}" in
+case "${BUSHEXA_RATE_LIMIT:-on}" in
     on)  dry_run=off ;;
     log) dry_run=on ;;
     *)   dry_run=on

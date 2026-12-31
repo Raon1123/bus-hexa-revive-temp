@@ -6,7 +6,7 @@
 - **대상 노선**: 513 · 713 · 743 · 753 · 1115 · 1413 (UNIST 경유)
 - **데이터 소스**: 울산광역시 BIS / 국토교통부 TAGO 공용 API
 - **스택**: Python 3.12 · Flask 3 · HTMX · SQLite (단일 백엔드) · 단일 컨테이너(supervisord)
-- **상태**: 운영 중 (2026-12-31 기준 테스트 1214 passed, 3 skipped)
+- **상태**: 운영 중 (2026-12-31 기준 테스트 1215 passed, 3 skipped)
 
 ---
 
@@ -190,7 +190,7 @@ cp .env.example .env
 | `BUSHEXA_LOG_LEVEL` | — | 로그 레벨 (기본 `INFO`) |
 | `BUSHEXA_LOG_DIR` | — | 로그 파일 디렉터리 (기본 `logs/`) |
 | `BUSHEXA_ACCESS_LOG_DAYS` | — | gunicorn 접근 로그 파일 `logs/access-YYYY-MM-DD.log`(IP·User-Agent 포함) 보관 일수 (기본 14, `0` 이면 파일로 쓰지 않음, 정수가 아니면 기동 실패) |
-| `BUSHEXA_RATE_LIMIT` | — | 앞단 nginx 의 주소별 요청 제한(초당 20회). `log`(기본)는 `logs/ratelimit.log` 에 기록만, `on` 은 429 로 거절 |
+| `BUSHEXA_RATE_LIMIT` | — | 앞단 nginx 의 주소별 요청 제한(초당 20회). `on`(기본)은 429 로 거절, `log` 는 `logs/ratelimit.log` 에 기록만 |
 | `BUSHEXA_SCRAPE_DECOY` | — | 자동 브라우저·AI 에이전트 UA 에 교란 출발 게시판 (기본 켬, `0`/`false`/`no`/`off` 면 끔) |
 | `BUSHEXA_ARRIVAL_POLL_SECONDS` | — | arrival 워커의 울산 API 폴링 주기(초, 기본 7) |
 
