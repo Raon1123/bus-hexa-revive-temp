@@ -11,8 +11,8 @@ graceful 종료·sleep 주입 패턴은 govtrack daemon과 동일(테스트 결�
 '도착 버스 없음'과 구별한다(화면은 낡은 스냅샷을 ``ARRIVAL_CACHE_MAX_AGE_SECONDS`` 뒤에 숨긴다).
 
 정류장 통과 기록(``PassageRecorder``, docs/busan-routes/04 §3.0): ``PASSAGE_STOPS``·``PASSAGE_AUX_STOPS``
-의 성공 응답을 판정기에 넣어 ``stop_passage`` 에 적는다. SERACH_STOPS 밖의 6곳은 캐시에 넣지 않고
-``PASSAGE_POLL_SECONDS`` 가 지난 사이클에만 끼워 부르며 야간에는 부르지 않는다. 6곳은 기존 정류장을
+의 성공 응답을 판정기에 넣어 ``stop_passage`` 에 적는다. SERACH_STOPS 밖의 12곳은 캐시에 넣지 않고
+``PASSAGE_POLL_SECONDS`` 가 지난 사이클에만 끼워 부르며 야간에는 부르지 않는다. 이 정류장들은 기존 정류장을
 처리한 뒤 ``PASSAGE_FETCH_WORKERS`` 개씩 동시에 불러 사이클이 길어지는 것을 줄인다.
 
 병렬화(E4, scatter-fetch/sequential-process): 워커 스레드는 ``fetch_arrivals`` 호출만 수행하고

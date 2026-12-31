@@ -1,10 +1,11 @@
 """편 맞추기 — 통과 기록의 차가 시간표의 몇 시 출발 차인가(명세 docs/busan-routes/04 §3.0). 순수 함수.
 
-한 차량의 한 운행에서 **가장 먼저 본 관측**(first_seen_at, first_stops_left)과 통과 시각으로 기점 출발을
-역산하고 가장 가까운 시간표 편에 맞춘다.
+기점에는 차량 정보가 나오지 않으므로 **기점 다음 정류장의 통과**(``PASSAGE_AUX_STOPS``)와 뒤 정류장 통과 시각으로
+기점 출발을 역산하고 가장 가까운 시간표 편에 맞춘다. 그 통과를 놓친 운행만 도착정보에서 **가장 먼저 본
+관측**(first_seen_at, first_stops_left)으로 대신한다 — 위치 표시는 낡을 수 있고 통과는 그렇지 않다.
 
 - 남은 정류장 수가 0 이면 차는 바로 앞 정류장에 있다(실측). 관측 때 차의 순번 = 정류장 순번 - 1 - 남은 수.
-- 그 순번이 기점~진목회관 구간의 ``KTX_TRIP_MIN_FRACTION``(75%) 이상 앞일 때만 쓴다.
+- 기준 자리의 순번이 기점~진목회관 구간의 ``KTX_TRIP_MIN_FRACTION``(75%) 이상 앞일 때만 쓴다.
 - 가장 가까운 편과의 차이가 다음 편과의 차이의 절반을 넘으면 애매해서 버린다. 편이 하나뿐인 시간표(구언양
   04:50)는 이 규칙이 걸리지 않으므로 ``KTX_TRIP_MAX_DIFF_MIN`` 보다 먼 것도 버린다.
 - 고른 편의 출발이 첫 관측보다 ``KTX_TRIP_MAX_WAIT_MIN`` 분 넘게 늦으면 버린다(도착정보의 낡은 위치). 그만큼
@@ -95,6 +96,10 @@ def split_runs(passages: Iterable, trip_routes: dict = PASSAGE_TRIP_ROUTES,
     return runs
 
 
+def _far_enough(position: int, jinmok: int, min_fraction: float) -> bool:
+    return (jinmok - position) / (jinmok - 1) >= min_fraction
+
+
 def match_run(run: list, departures_for: Departures, *, trip_routes: dict = PASSAGE_TRIP_ROUTES,
               aliases: dict = PASSAGE_ROUTE_ALIASES, min_fraction: float = KTX_TRIP_MIN_FRACTION,
               max_diff_minutes: float = KTX_TRIP_MAX_DIFF_MIN) -> MatchedRun | None:
@@ -107,6 +112,9 @@ def match_run(run: list, departures_for: Departures, *, trip_routes: dict = PASS
         candidates, observed = [], {}
         for busno, key, _origin, ords in routes:
             ord_target = ords[target.stop_id]
+            jinmok = min((ords[s] for s in JINMOK_STOP_IDS if s in ords), default=ord_target)
+            passed = [(p.at, ords[p.stop_id]) for p in run if p.at < target.at and ords[p.stop_id] < ord_target
+                      and _far_enough(ords[p.stop_id], jinmok, min_fraction)]
             seen = []
             for p in run:
                 if p.first_seen_at is None or p.first_stops_left is None or p.first_seen_at >= target.at:
@@ -114,11 +122,10 @@ def match_run(run: list, departures_for: Departures, *, trip_routes: dict = PASS
                 position = ords[p.stop_id] - 1 - p.first_stops_left
                 if 1 <= position < ord_target:      # 1 보다 앞은 앞 바퀴에서 본 것이다
                     seen.append((p.first_seen_at, position))
-            if not seen:
+            if not (passed or seen):
                 continue
-            first_seen_at, position = min(seen)
-            jinmok = min((ords[s] for s in JINMOK_STOP_IDS if s in ords), default=ord_target)
-            if (jinmok - position) / (jinmok - 1) < min_fraction:
+            first_seen_at, position = min(passed or seen)      # 기점 다음 통과가 있으면 그것이 우선
+            if not _far_enough(position, jinmok, min_fraction):
                 continue
             est = estimate_departure(target.at, ord_target, first_seen_at, position)
             day = (est - _SERVICE_DAY_START).date()

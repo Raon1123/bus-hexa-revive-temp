@@ -104,7 +104,7 @@ def test_extra_stops_are_polled_every_30_seconds_and_not_cached(tmp_path):
     기존 정류장은 사이클마다 그대로 부른다."""
     client, repo, clock = _ScriptClient([]), _Repo(), _Clock()
     run(client, repo, PassageRecorder(StopPassageRepo(passage_db(tmp_path))), clock, 7)
-    assert len(PASSAGE_EXTRA_STOPS) == 6 and not set(PASSAGE_EXTRA_STOPS) & set(SERACH_STOPS)
+    assert len(PASSAGE_EXTRA_STOPS) == 12 and not set(PASSAGE_EXTRA_STOPS) & set(SERACH_STOPS)
     assert set(PASSAGE_EXTRA_STOPS) < set(PASSAGE_STOPS + PASSAGE_AUX_STOPS)
     assert {s: client.calls.count(s) for s in PASSAGE_EXTRA_STOPS} == {s: 3 for s in PASSAGE_EXTRA_STOPS}
     assert all(client.calls.count(s) == 7 for s in SERACH_STOPS)

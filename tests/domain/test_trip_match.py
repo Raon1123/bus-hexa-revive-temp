@@ -135,3 +135,30 @@ def test_early_departure_seen_past_origin_is_allowed_only_within_the_wait():
     rec = Rec(t("07:40"), J, "R", "A", t("07:09"), 30)              # 순번 10, 역산 07:00
     assert one([rec], timetable(기점=["07:14"])) == [("기점", t("07:14"))]
     assert one([rec], timetable(기점=["07:15"])) == []
+
+
+def test_passage_right_after_origin_beats_stale_first_sighting():
+    """기점 다음 정류장(순번 5)을 07:05 에 지난 기록이 있으면, 낡은 첫 관측(역산 06:40 쪽)보다 그 통과를 믿는다."""
+    stale = (t("06:41"), 39)
+    near_origin = Rec(t("07:05"), AUX, "R", "A", t("07:01"), 3)
+    at_jinmok = Rec(t("07:41"), J, "R", "A", *stale)
+    tt = timetable(기점=["06:40", "07:00", "07:20"])
+    assert one([near_origin, at_jinmok], tt) == [("기점", t("07:00"))]
+    assert one([at_jinmok], tt) == [("기점", t("06:40"))]            # 통과를 놓치면 첫 관측으로 대신한다
+
+
+def test_passage_right_after_origin_rescues_late_first_sighting():
+    """진목회관에서는 너무 가까워져서야 처음 보인 차(75% 규칙에 걸림)도 기점 다음 통과가 있으면 맞춘다."""
+    near_origin = Rec(t("07:05"), AUX, "R", "A")
+    late = Rec(t("07:41"), J, "R", "A", t("07:30"), 8)
+    assert one([late], timetable(기점=["07:00"])) == []
+    assert one([near_origin, late], timetable(기점=["07:00", "07:30"])) == [("기점", t("07:00"))]
+
+
+def test_every_trip_route_has_a_stop_right_after_its_origin():
+    """울산역 경유 버스의 모든 운행편에 기점 다음 정류장(순번 7 이하, 75% 조건 충족)이 하나는 있어야 한다."""
+    from bushexa.data.constants import JINMOK_STOP_IDS, KTX_TRIP_MIN_FRACTION, PASSAGE_AUX_STOPS, PASSAGE_TRIP_ROUTES
+    for rid, (_bus, _key, _origin, ords) in PASSAGE_TRIP_ROUTES.items():
+        first = min(ords[s] for s in PASSAGE_AUX_STOPS if s in ords)
+        jinmok = min(ords[s] for s in JINMOK_STOP_IDS if s in ords)
+        assert first <= 7 and (jinmok - first) / (jinmok - 1) >= KTX_TRIP_MIN_FRACTION, rid
