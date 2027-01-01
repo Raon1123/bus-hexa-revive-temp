@@ -31,7 +31,8 @@ fix: 2027-01-01 fix/fallback-silent-failure (fallback 실패 집계, arrival 기
 - **운영 설정(배포 전 우회, 적용 여부 미확인):** `/admin/crawl-settings` 의 arrival 휴식을 45s 로. 저장한 값은 코드 기본값보다 우선하므로, 45 보다 작은 값이 남아 있으면 배포해도 그대로다.
 - **코드(이번 수정):** fallback 은 `fetch_arrivals_strict` 를 쓴다. 응답한 정류장이 하나도 없으면 원래 TAGO 오류를 올려 노선 실패로 집계하고, 코드 22 를 받으면 남은 정류장을 부르지 않는다.
 - **코드(기본값):** arrival 기본 휴식을 7s → **45s** 로 올렸다(소유자 승인 2027-01-01). 근거는 [api-usage §3](../../guide/api-usage.md).
-- **남은 일:** 한도 증량 신청, fallback 이 `bus_arrival_cache` 를 읽는 방안은 미결정. 45s 간격의 통과 기록 재현율은 측정하지 않았다. 한 사이클의 조회 시간(18곳+14곳)이 15초를 넘으면 호출이 한 번 실패할 때 두 사이클이 120초를 넘어 그 정류장의 통과 판정 상태를 버린다. 화면은 스냅샷 나이를 빼지 않아 남은 시간이 실제보다 최대 약 50초 늦게 보일 수 있다. 소유자가 국토부 버스도착정보(data.go.kr 15098530, 개발계정 하루 10,000회)를 따로 등록했다 — 2027-01-01 확인: `https://apis.data.go.kr/1613000/ArvlInfo/GetSttnAcctoArvlPrearngeInfoList` 응답에 문서에 없는 `vehicleno` 가 있고 현재 정류장 이름은 없다. 예비 출처로 쓰는 것은 별도 작업이다.
+- **코드(예비 출처):** 울산이 코드 22 로 답하거나 정류장이 2분 넘게 답하지 않으면 국토부 버스도착정보(data.go.kr 15098530)로 대신한다(소유자 결정 2027-01-01, [api-usage §2.4](../../guide/api-usage.md)). 화면은 남은 시간에서 조회 뒤 흐른 시간을 뺀다.
+- **남은 일:** 한도 증량 신청, fallback 이 `bus_arrival_cache` 를 읽는 방안은 미결정. 45s 간격의 통과 기록 재현율은 측정하지 않았다. 한 사이클의 조회 시간(18곳+14곳)이 15초를 넘으면 호출이 한 번 실패할 때 두 사이클이 120초를 넘어 그 정류장의 통과 판정 상태를 버린다. 국토부 도착정보의 이 계정 일일 한도와 울산이 풀린 뒤의 실제 복귀는 확인하지 못했다.
 
 ## 4. 회귀 테스트
 
@@ -39,3 +40,4 @@ fix: 2027-01-01 fix/fallback-silent-failure (fallback 실패 집계, arrival 기
 - `tests/api_clients/test_composite_location.py::test_fallback_stops_calling_after_quota_exceeded`
 - `tests/api_clients/test_composite_location.py::test_cycle_counts_route_as_failed_when_fallback_fails`
 - `tests/crawler/test_arrival_call_budget.py` — 기본 휴식값으로 24시간을 돌린 호출 수가 한도에서 대체 조회 몫(3만)을 뺀 값 이하이고, 한 번 실패해도 통과 판정 간격 안이며, CLI 와 폴러의 기본값이 같다.
+- `tests/crawler/test_arrival_fallback.py` — 평소에는 국토부를 부르지 않고, 코드 22 면 같은 회차에 모두 대신하며, 종일 막혀도 하루 상한 안이고, 울산이 풀리면 돌아간다.
