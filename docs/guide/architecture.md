@@ -14,7 +14,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 
 ```text
  울산 BIS API ─┐                        ┌─> bus_arrival_cache (SQLite) ──┐
- 국토부 TAGO ──┤  worker-arrival (7s) ──┴─> stop_passage (SQLite) ───────┤
+ 국토부 TAGO ──┤  worker-arrival (45s) ─┴─> stop_passage (SQLite) ───────┤
                │  worker-govtrack (15s) ─> bus_timelog (SQLite) + logs.tsv├─> web (gunicorn) ─> 브라우저
  특일정보 API ─┤  worker-cache-refresh ──> holiday_cache.json,            │     (HTMX 폴링 / /lite)
  울산 시간표 ──┤   (하루 1회 02~03시)      data/timetable{,_vacation}/ ───┤
@@ -33,7 +33,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `nginx` | `docker/start-nginx.sh` (8000 → web, 주소별 요청 제한, [ADR-015](../refactor/architecture/ADR-015-front-rate-limit.md)) | 요청 | `logs/ratelimit.log` |
 | `web` | `python -m bushexa serve` (컨테이너 안 127.0.0.1:8001, gunicorn sync, `BUSHEXA_WEB_WORKERS` 기본 2) | 요청 | 관리자 편집 파일, audit, lockout, recrawl 잡 |
 | `worker-govtrack` | `crawl-loop` | 15s, 01~05시 야간 60s | `bus_timelog`, `data/logs.tsv`, `govtrack_state.json`, `govtrack_status.json` |
-| `worker-arrival` | `arrival-loop` | 7s | `bus_arrival_cache`, `stop_passage`, `arrival_status.json` |
+| `worker-arrival` | `arrival-loop` | 45s | `bus_arrival_cache`, `stop_passage`, `arrival_status.json` |
 | `worker-cache-refresh` | `cache-refresh-loop` | 600s 점검, 02~03시 KST 1회 갱신 (철도는 부팅 시에도 그날 미성공이면) | `holiday_cache.json`, `data/timetable/*.json`, `data/timetable_vacation/*.json`, `rail_timetable.json`, `stop_id_check.json`(주 1회) |
 
 - 설정: [docker/supervisord.conf](../../docker/supervisord.conf), [docker/compose.yaml](../../docker/compose.yaml) (canonical podman 판은 루트 `compose.podman.yaml`).
@@ -193,7 +193,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `BUSHEXA_WEB_WORKERS` | 2 | gunicorn |
 | `BUSHEXA_RATE_LIMIT` | on | 앞단 nginx 의 요청 제한. `on` 거절, `log` 기록만(§6). 바꾼 뒤 `down` → `up -d` |
 | `BUSHEXA_TRUST_PROXY` | 끔 | `X-Forwarded-For` 를 접속자 주소로 쓴다. `docker/supervisord.conf` 가 web 에만 켠다. `.env` 에 넣지 않는다 |
-| `BUSHEXA_ARRIVAL_POLL_SECONDS` | 7 | **현재 무효** — CLI `--poll` 기본값 7.0 이 항상 이긴다. 주기 변경은 관리자 크롤 설정으로 |
+| `BUSHEXA_ARRIVAL_POLL_SECONDS` | 45 | **현재 무효** — CLI `--poll` 기본값 45.0 이 항상 이긴다. 주기 변경은 관리자 크롤 설정으로 |
 | `BUSHEXA_{GOVTRACK,ARRIVAL}_FETCH_WORKERS` | 1 | §5.2 |
 | `BUSHEXA_TSV_PATH` | `data/logs.tsv` | |
 | `BUSHEXA_TIMETABLE_DIR` | `data/timetable` | 테스트·실험 시 격리용 |
@@ -214,7 +214,7 @@ CLI: `serve`, `crawl-once --route RID [--dry-run]`, `crawl-loop`, `arrival-loop`
 | 007 | 단일 `bushexa/` 패키지 | 일치 |
 | 008 | 3층 테스트 + 시뮬레이션 + Postgres testcontainers | 부분 — Postgres·integration 테스트 없음, 매트릭스의 일부 테스트명 오기 |
 | 009 | 구현 후 보안 감리 게이트 | 프로세스 |
-| 010 | 도착정보 캐시 워커, 화면은 캐시만 | 공개 라우트는 일치(관리자 예외 2건) |
+| 010 | 도착정보 캐시 워커, 화면은 캐시만 | 공개 라우트는 일치(관리자 예외 2건). **주기 불일치** — ADR 의 5~10초는 울산 일일 한도를 넘어 45초(PM-019) |
 | 011 | 표시 정류장은 constants 가 권위 | 일치 |
 | 012 | 모든 파일 쓰기는 fileio 경유 + 감사 로그 | 대체로 — 예외: recrawl 진행 jsonl(raw append), config 비밀번호 1회 이전, TSV |
 | 013 | 루프 불사·격리·로그 | 일치 |

@@ -9,7 +9,8 @@ TAGO 실패 시 **울산 BIS 도착정보(present_stop)** 로부터 위치를 �
 
 한계: 울산 도착정보의 present_stop은 정류장 '이름'이라 STOP_IDS(이름→node_id) 역매핑이
 필요하다. 이름이 매칭되지 않으면(노선 외/표기 상이) 해당 항목은 건너뛴다. 즉 fallback은
-best-effort 이며 TAGO 정상 동작이 1순위다.
+best-effort 이며 TAGO 정상 동작이 1순위다. 대체 조회에서 정류장이 하나도 응답하지 않으면 원래 TAGO 오류를
+다시 올린다 — 빈 결과로 돌려주면 수집 데몬이 '성공, 차량 0대'로 집계한다(PM-019).
 
 NOTE(감사 2-2): present_stop 의미 불확실성 — 울산 BIS ``presentstopnm`` 필드가
 "현재 위치 정류소"인지 "다음 도착 정류소"인지 API 문서로 확인되지 않았다. 의미가 다르면
@@ -30,6 +31,8 @@ from bushexa.api_clients.tago import BusLocation, TagoResponse
 from bushexa.data.constants import STOP_IDS, TRACKED_ROUTES, clean_stop_name as _clean
 
 logger = logging.getLogger("bushexa.api_clients.composite_location")
+
+_QUOTA_EXCEEDED = "22"   # data.go.kr 일일 호출 한도 초과
 
 
 def _build_name_index() -> tuple[dict[str, str], dict[str, str]]:
@@ -91,7 +94,7 @@ class CompositeLocationClient:
         self._exact, self._clean = _build_name_index()
         # 감사 2-2: 노선 인지형 이름→node_id 인덱스. route_id → {name → [node_id, ...]}
         self._route_name_idx = _build_route_name_index()
-        self._cache: dict[str, tuple[float, list]] = {}
+        self._cache: dict[str, tuple[float, list | Exception]] = {}
         # E3: recorder가 노선 fetch를 병렬화하면 TAGO 동시 장애 시 여러 스레드가 동시에
         # fallback으로 들어온다. check-fetch-store를 단일 락으로 묶어 (a) 캐시 경합 제거
         # (b) 울산 호출을 직렬화해 장애 중 울산 QPS가 기존 순차 루프와 동일하게 묶이도록
@@ -106,20 +109,29 @@ class CompositeLocationClient:
             logger.warning(
                 "TAGO 위치조회 실패(%s) → 울산 BIS fallback: route=%s", exc, route_id
             )
-            return self._ulsan_fallback(route_id)
+            fallback = self._ulsan_fallback(route_id)
+            if fallback is None:
+                raise   # 대체 조회도 실패 — 원래 오류를 올려 '실패'로 집계되게 한다
+            return fallback
 
     def fetch_route_stops(self, route_id: str, *, page: int = 1, rows: int = 70):
         # 경유 정류장 조회는 TAGO 전용(울산 대체 없음). 그대로 위임.
         return self.tago.fetch_route_stops(route_id, page=page, rows=rows)
 
     # -- fallback -----------------------------------------------------------
-    def _arrivals_cached(self, stop_id: str) -> list:
+    def _arrivals_cached(self, stop_id: str) -> list | Exception:
+        """정류장 도착정보. 실패는 예외 객체로 돌려주고 같이 캐시한다 — TTL 안에는 다시 부르지 않는다."""
         with self._cache_lock:  # E3: 병렬 fallback에서도 stop_id당 TTL 내 울산 호출 1회 보장
             now = time.monotonic()
             hit = self._cache.get(stop_id)
             if hit is not None and (now - hit[0]) < self.cache_ttl:
                 return hit[1]
-            arrivals = self.ulsan.fetch_arrivals(stop_id)  # 울산 클라이언트는 오류 시 [] 반환
+            # strict 판은 실패를 예외로 올려 '버스 없음'과 구별한다.
+            fetch = getattr(self.ulsan, "fetch_arrivals_strict", None) or self.ulsan.fetch_arrivals
+            try:
+                arrivals = fetch(stop_id)
+            except Exception as exc:
+                arrivals = exc
             self._cache[stop_id] = (now, arrivals)
             return arrivals
 
@@ -150,14 +162,23 @@ class CompositeLocationClient:
         # 전역 인덱스 폴백
         return self._exact.get(present_stop) or self._clean.get(_clean(present_stop))
 
-    def _ulsan_fallback(self, route_id: str) -> TagoResponse:
+    def _ulsan_fallback(self, route_id: str) -> TagoResponse | None:
+        """추적 정류장의 도착정보로 차량 위치를 만든다. 실패만 있고 응답한 정류장이 없으면 ``None``."""
         entry = TRACKED_ROUTES.get(route_id)
         if not entry:
             return TagoResponse(result_code="ULSAN", total_count=0, items=[])
         stop_ids = entry[3]
         by_vehicle: dict[str, BusLocation] = {}
+        answered, failure = 0, None
         for sid in stop_ids:
-            for arr in self._arrivals_cached(sid):
+            arrivals = self._arrivals_cached(sid)
+            if isinstance(arrivals, Exception):
+                failure = arrivals
+                if getattr(arrivals, "result_code", None) == _QUOTA_EXCEEDED:
+                    break   # 남은 정류장도 같은 답이므로 부르지 않는다
+                continue
+            answered += 1
+            for arr in arrivals:
                 if arr.route_id != route_id:
                     continue
                 node_id = self._resolve_node(arr.present_stop, route_id)
@@ -167,6 +188,11 @@ class CompositeLocationClient:
                 by_vehicle[arr.vehicle_no] = BusLocation(
                     node_id=node_id, node_name=arr.present_stop, vehicle_no=arr.vehicle_no,
                 )
+        if failure is not None:
+            logger.error("울산 fallback 실패: route=%s 응답 %d/%d 정류장, 마지막 오류: %s",
+                         route_id, answered, len(stop_ids), failure)
+            if not answered:
+                return None
         items = list(by_vehicle.values())
         if items:
             logger.info("울산 fallback: route=%s 차량 %d대 위치 보완", route_id, len(items))

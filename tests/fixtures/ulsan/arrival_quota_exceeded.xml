@@ -1,0 +1,6 @@
+<Response>
+  <error>
+    <resultMsg>LIMITED NUMBER OF SERVICE REQUESTS EXCEEDS ERROR.</resultMsg>
+    <resultCode>22</resultCode>
+  </error>
+</Response>

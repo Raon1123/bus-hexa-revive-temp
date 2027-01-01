@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from bushexa.config import AppConfig
+from bushexa.crawler.arrival_poller import _DEFAULT_POLL
 from bushexa.services.crawl_settings import CrawlSettingsStore, default_crawl_settings_path
 from bushexa.web.app import create_app
 
@@ -76,6 +77,14 @@ class TestCrawlSettingsPage:
         html = resp.data.decode("utf-8")
         assert "govtrack_poll_seconds" in html
         assert "arrival_poll_seconds" in html
+
+    def test_arrival_hint_shows_code_default(self, authed):
+        """저장값이 없을 때 화면이 안내하는 arrival 기본 휴식값은 코드 기본값과 같다."""
+        client, _ = authed
+        html = client.get("/admin/crawl-settings").data.decode("utf-8")
+        default = int(_DEFAULT_POLL)
+        assert f"기본값: {default}초" in html
+        assert f'placeholder="{default}"' in html
 
     def test_post_valid_saves_correct_values(self, authed, app):
         """POST 정상값(15/9) → crawl_settings.json에 {"govtrack_poll_seconds": 15.0, "arrival_poll_seconds": 9.0}.

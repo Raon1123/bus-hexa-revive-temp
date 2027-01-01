@@ -5,8 +5,8 @@
 
 ADR-010: 화면은 이 클라이언트를 직접 호출하지 않고 백업본(bus_arrival_cache)을 읽는다.
 이 클라이언트는 arrival poller(P2)가 사용한다. 도착정보 조회는 두 갈래다: ``fetch_arrivals_strict`` 는
-오류를 예외로 올려 '버스 없음'과 구별하고(poller 가 쓴다), ``fetch_arrivals`` 는 오류를 로그한 뒤 빈
-리스트로 돌려준다(위치 fallback 처럼 실패해도 되는 호출자용, ADR-013).
+오류를 예외로 올려 '버스 없음'과 구별하고(poller 와 위치 fallback 이 쓴다), ``fetch_arrivals`` 는 오류를
+로그한 뒤 빈 리스트로 돌려준다(실패와 '버스 없음'을 구별할 필요가 없는 호출자용, ADR-013).
 """
 from __future__ import annotations
 

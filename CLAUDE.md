@@ -37,7 +37,7 @@ scripts/recrawl_rail.sh                                                # 운영 
 ```text
 bushexa/
   api_clients/  외부 API 어댑터. 모든 호출은 _http.get_with_service_key 경유
-  crawler/      워커: govtrack(TAGO 버스위치 15s) / arrival(울산 도착 7s) / cache-refresh(공휴일·시간표 일 1회)
+  crawler/      워커: govtrack(TAGO 버스위치 15s) / arrival(울산 도착 45s) / cache-refresh(공휴일·시간표 일 1회)
   db/           SQLite: bus_timelog(통과 기록), bus_arrival_cache(도착정보 캐시), stop_passage(정류장 통과 기록)
   data/         constants.py(노선·정류장 ID와 문구의 유일한 출처), timetable.py
   domain/       순수 뷰모델 빌더 (web·db·api 를 import 하지 않음)

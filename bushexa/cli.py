@@ -416,8 +416,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_arr = sub.add_parser(
         "arrival-loop", help="Poll Ulsan arrival info into the cache (ADR-010)"
     )
-    p_arr.add_argument("--poll", type=float, default=7.0,
-                       help="울산 도착정보 폴링 간격 초 (default: 7, 권장 5~10)")
+    p_arr.add_argument("--poll", type=float, default=45.0,
+                       help="울산 도착정보 사이클 뒤 휴식 초 (default: 45, 일일 호출 한도 때문 — PM-019)")
 
     p_cache = sub.add_parser(
         "cache-refresh-loop",

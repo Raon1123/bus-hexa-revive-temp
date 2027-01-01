@@ -4,13 +4,24 @@
 """
 from __future__ import annotations
 
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 
 from bushexa.api_clients.composite_location import CompositeLocationClient
 from bushexa.api_clients.errors import TagoError
 from bushexa.api_clients.tago import BusLocation, TagoResponse
-from bushexa.api_clients.ulsan_bis import Arrival
+from bushexa.api_clients.ulsan_bis import Arrival, UlsanBisClient
+from bushexa.crawler.recorder import GovtrackRecorder
+from bushexa.crawler.state import VehicleTimeline
 from bushexa.data.constants import ROUTEID, STOP_IDS
+from bushexa.time_utils import KSTClock
+
+_FIXTURES = Path(__file__).parent.parent / "fixtures" / "ulsan"
+_QUOTA_XML = (_FIXTURES / "arrival_quota_exceeded.xml").read_bytes()   # 2027-01-01 실응답
+_NO_BUS_XML = (_FIXTURES / "arrival_no_bus.xml").read_bytes()
+_FAIL_XML = b"<tableInfo><resultCode>300</resultCode><resultMsg>FAIL</resultMsg></tableInfo>"
 
 # 알려진 노선: 195000178 = 713/명촌(시내)방면. 그 경유 정류장 중 하나를 fallback 대상으로 쓴다.
 _ROUTE = "195000178"
@@ -99,3 +110,91 @@ def test_fallback_caches_stop_queries():
     c.fetch_bus_locations(_ROUTE)
     # 두 번째 호출은 캐시 사용 → 동일 stop 재조회 없음
     assert len(ulsan.calls) == first_calls, "TTL 내 동일 stop 재조회는 캐시되어야 함"
+
+
+# ---------------------------------------------------------------------------
+# PM-019: 대체 조회가 실패하면 '차량 0대'가 아니라 실패여야 한다
+# ---------------------------------------------------------------------------
+
+class _FakeSession:
+    """요청마다 같은 본문을 주는 연결 대역 — UlsanBisClient 의 실제 오류 판정을 그대로 탄다."""
+
+    def __init__(self, body: bytes):
+        self.body = body
+        self.calls = 0
+
+    def get(self, url, **_):
+        self.calls += 1
+        return SimpleNamespace(status_code=200, content=self.body)
+
+
+def _failing_client(body: bytes, **kwargs):
+    original = TagoError("99", "가용한 세션이 존재하지 않습니다. (30/30)")
+    ulsan = UlsanBisClient("dummy")
+    ulsan._session = session = _FakeSession(body)
+    client = CompositeLocationClient(_FakeTago(raise_exc=original), ulsan, **kwargs)
+    return client, session, original
+
+
+def test_fallback_all_stops_failed_reraises_tago_error():
+    """대체 조회가 전부 실패하면 빈 성공이 아니라 원래 위치조회 오류가 올라온다."""
+    client, _, original = _failing_client(_FAIL_XML)
+
+    with pytest.raises(TagoError) as caught:
+        client.fetch_bus_locations(_ROUTE)
+
+    assert caught.value is original
+
+
+def test_fallback_stops_calling_after_quota_exceeded():
+    """일일 한도 초과(코드 22)를 받으면 남은 정류장을 부르지 않는다."""
+    client, session, _ = _failing_client(_QUOTA_XML)
+
+    with pytest.raises(TagoError):
+        client.fetch_bus_locations(_ROUTE)
+
+    assert session.calls == 1
+
+
+def test_fallback_caches_failed_stops_within_ttl():
+    """실패한 정류장도 TTL 안에는 다시 부르지 않는다 — 장애 중에 호출이 늘지 않게."""
+    client, session, _ = _failing_client(_FAIL_XML, cache_ttl=60.0)
+
+    for _ in range(2):
+        with pytest.raises(TagoError):
+            client.fetch_bus_locations(_ROUTE)
+
+    assert session.calls == len(set(ROUTEID[_ROUTE][3]))
+
+
+def test_fallback_all_stops_answered_without_bus_is_success():
+    """모든 정류장이 정상 응답했는데 이 노선 차량이 없으면 성공(0대)이다."""
+    client, _, _ = _failing_client(_NO_BUS_XML)
+
+    assert client.fetch_bus_locations(_ROUTE).items == []
+
+
+def test_fallback_partial_failure_keeps_found_vehicles():
+    """일부 정류장만 실패하면 응답한 정류장에서 찾은 차량은 그대로 쓴다."""
+
+    class _PartlyFailing:
+        def fetch_arrivals_strict(self, stop_id):
+            if stop_id != _NODE:
+                raise TimeoutError("read timeout")
+            return [Arrival(route_id=_ROUTE, present_stop=_NODE_NAME, vehicle_no="U1", arrival_time=60)]
+
+    client = CompositeLocationClient(_FakeTago(raise_exc=TagoError("EMPTY", "빈 응답")), _PartlyFailing())
+
+    assert [i.vehicle_no for i in client.fetch_bus_locations(_ROUTE).items] == ["U1"]
+
+
+def test_cycle_counts_route_as_failed_when_fallback_fails():
+    """대체까지 실패한 노선은 수집 사이클에서 실패로 집계된다 — 상태 화면이 정상으로 보이지 않게."""
+    client, _, _ = _failing_client(_QUOTA_XML)
+    recorder = GovtrackRecorder(client, VehicleTimeline(), None, KSTClock(),
+                                tracked_stops_by_route={_ROUTE: set(ROUTEID[_ROUTE][3])})
+
+    cycle = recorder.run_cycle(dry_run=True)
+
+    assert cycle.route_results[_ROUTE].api_ok is False
+    assert cycle.total_errors == 1

@@ -21,6 +21,7 @@ from bushexa.crawler.recorder import CycleStats, RouteStats
 from bushexa.services.arrival_status import ArrivalStatusWriter
 from bushexa.services.audit_log import AuditLog, default_audit_path
 from bushexa.services.backup import _MANIFEST
+from bushexa.services.crawl_settings import CrawlSettingsStore, default_crawl_settings_path
 from bushexa.services.govtrack_status import GovtrackStatusWriter
 from bushexa.web.app import create_app
 
@@ -152,6 +153,26 @@ class TestWorkerStatus:
         html = resp.data.decode("utf-8")
         # stale 경고가 없어야 한다
         assert "경고: 마지막 사이클이" not in html
+
+    def test_arrival_warning_waits_until_screens_hide_arrivals(self, authed_client):
+        """arrival 은 사이클 사이를 45초 쉬므로, 화면이 도착정보를 숨기는 나이(180초)까지는 경고하지 않는다."""
+        client, app = authed_client
+        data_dir = Path(app.config["BUSHEXA_CONFIG"].data_dir)
+
+        _seed_arrival(data_dir, started=datetime.now(_KST) - timedelta(seconds=90))
+        assert "경고: 마지막 사이클이" not in client.get("/admin/worker-status").data.decode("utf-8")
+
+        _seed_arrival(data_dir, started=datetime.now(_KST) - timedelta(seconds=200))
+        assert "경고: 마지막 사이클이" in client.get("/admin/worker-status").data.decode("utf-8")
+
+    def test_arrival_warning_follows_stored_interval(self, authed_client):
+        """관리자가 주기를 길게 저장했으면 그 3배가 지나기 전에는 경고하지 않는다."""
+        client, app = authed_client
+        data_dir = Path(app.config["BUSHEXA_CONFIG"].data_dir)
+        CrawlSettingsStore(default_crawl_settings_path(data_dir)).save(arrival_poll_seconds=120)
+
+        _seed_arrival(data_dir, started=datetime.now(_KST) - timedelta(seconds=300))
+        assert "경고: 마지막 사이클이" not in client.get("/admin/worker-status").data.decode("utf-8")
 
     def test_both_workers_rendered(self, authed_client):
         """govtrack + arrival 둘 다 시드되면 양쪽 카드가 보인다."""

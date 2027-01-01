@@ -41,7 +41,7 @@ def test_parser_rejects_unknown_subcommand():
 
 @pytest.mark.parametrize("argv, expected", [
     (["crawl-loop"], {"poll": 15.0, "night_sleep": 60.0}),
-    (["arrival-loop"], {"poll": 7.0}),
+    (["arrival-loop"], {"poll": 45.0}),
     (["cache-refresh-loop"], {"check": 600.0, "no_run_on_start": False}),
     (["serve"], {"host": "0.0.0.0", "port": 8000, "workers": None, "dev": False}),
     (["init-db"], {"reset": False}),
