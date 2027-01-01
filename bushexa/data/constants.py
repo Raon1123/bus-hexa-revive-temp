@@ -388,6 +388,18 @@ PASSAGE_DEDUPE_SECONDS = 600      # 같은 (정류장, route_id, 차량)을 다�
 # 이 시간이 지나면 지난 도착정보를 숨긴다. 관리자가 폴링 주기를 늘리면 주기의 3배까지 늘린다.
 ARRIVAL_CACHE_MAX_AGE_SECONDS = 180
 
+# ── 울산이 막혔을 때의 예비 출처: 국토부 도착정보 (crawler/arrival_fallback, PM-019) ──────
+ARRIVAL_SOURCE_MOLIT = "molit"
+# 국토부 정보에는 현재 위치가 없어 이 글로 대신한다(만드는 곳: api_clients/tago_arrival, 영어: web/i18n).
+STOPS_AWAY_RE = re.compile(r"(\d+)개 정류장 전|바로 앞 정류장")
+MOLIT_ARRIVAL_DAILY_CALLS = 9000          # 공개된 한도는 개발계정 하루 10,000. 시험 호출 몫을 남긴다
+MOLIT_ARRIVAL_MIN_INTERVAL_SECONDS = 60   # 호출이 많이 남아도 한 정류장을 이보다 자주 부르지 않는다
+MOLIT_ARRIVAL_GRACE_SECONDS = 120         # 울산 응답이 이만큼 없어야 부른다(화면이 숨기는 180초 전)
+MOLIT_ARRIVAL_MAX_AGE_SECONDS = 300       # 갱신 간격이 길어(종일이면 약 2분 반) 숨기는 기준을 따로 둔다
+MOLIT_ARRIVAL_TIMEOUT_SECONDS = 5
+ULSAN_QUOTA_RECHECK_SECONDS = 600         # 한도 초과 뒤 울산을 한 번 불러 풀렸는지 보는 간격
+ARRIVAL_MAX_NETWORK_ERRORS = 3            # 울산이 이만큼 연속으로 무응답이면 그 회차는 멈추고 예비로 넘어간다
+
 # ── 편 맞추기: 통과 기록의 차가 몇 시 출발인가 (domain/trip_match) ────────────────
 JINMOK_STOP_IDS = ("196040236", "196040205")   # 진목회관 (UNIST 방면, 시내 방면) — 환승 고정점
 # route_id: (번호, 시간표 키, 기점, {통과 기록 정류장: 기점을 1 로 센 순번}). 순번은 TAGO 경유정류소(2026-12-31).

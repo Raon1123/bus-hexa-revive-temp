@@ -118,6 +118,7 @@ audience: 이 저장소에서 작업하는 사람·AI 세션
 | `notices.json` 기한형 공지(공지 이미지는 `notice_images/` 에 내용 해시 이름으로 저장, `/notice-image/<name>` 으로 서빙, 백업 번들에는 미포함) (표시 기간·시행일·대상 화면/노선). 없거나 깨지면 seed `bushexa/data/notices.seed.json` | services/notices, `/admin/notices` | **locked_update_json** | 미추적 |
 | `audit_log.json`, `admin_lockout.json`, `timetable_crawl_job.json` | audit_log, admin, recrawl_job | **locked_update_json** | 미추적 |
 | `govtrack_state.json`, `govtrack_status.json`, `arrival_status.json` | crawler/state, *_status | atomic | 미추적(런타임) |
+| `molit_arrival_usage.json` | crawler/arrival_fallback (오늘 국토부 도착정보를 부른 횟수) | atomic | 미추적(런타임) |
 | `logs.tsv` | crawler/daemon (FileHandler append) | append | **추적(주의)** |
 | `manager_password.txt` (Argon2id 해시) | services/auth | atomic | **ignore — 절대 커밋 금지** |
 | `route_map_ab.db*` (database_url 이 SQLite 파일이 아닐 때만 쓰는 A/B 카운터 DB) | services/route_map_ab | WAL | ignore |

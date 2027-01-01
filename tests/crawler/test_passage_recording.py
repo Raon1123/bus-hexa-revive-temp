@@ -202,7 +202,7 @@ def test_extra_stops_use_a_short_timeout(tmp_path, monkeypatch):
             return []
 
     monkeypatch.setattr("bushexa.api_clients.ulsan_bis.UlsanBisClient", _Client)
-    config = SimpleNamespace(api_key="key", database_url=f"sqlite:///{tmp_path / 'a.db'}")
+    config = SimpleNamespace(api_key="key", database_url=f"sqlite:///{tmp_path / 'a.db'}", data_dir=tmp_path)
     clock = _Clock()
     run_arrival_poller(config, clock=clock, sleep=clock.sleep, stop_event=threading.Event(),
                        max_cycles=1, poll_seconds=10)

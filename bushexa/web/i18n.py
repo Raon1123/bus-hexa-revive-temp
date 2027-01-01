@@ -27,7 +27,7 @@ from __future__ import annotations
 import re
 from urllib.parse import urlencode
 
-from bushexa.data.constants import clean_stop_name
+from bushexa.data.constants import STOPS_AWAY_RE, clean_stop_name
 
 SUPPORTED_LANGS: list[str] = ["ko", "en"]
 DEFAULT_LANG: str = "ko"
@@ -356,6 +356,8 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
     "stop.annot.origin":    {"ko": "기점",               "en": "Origin"},
     "stop.annot.via":       {"ko": "경유",               "en": "Via"},
     "stop.annot.from_date": {"ko": "{date}부터",          "en": "from {date}"},
+    "stop.away":            {"ko": "{n}개 정류장 전",      "en": "{n} stop(s) away"},
+    "stop.previous":        {"ko": "바로 앞 정류장",             "en": "Previous stop"},
     "dir.towards":          {"ko": "{stop} 방면",         "en": "To {stop}"},
 
     # ── Arrival info: /stops, /unist ───────────────────────────────────────
@@ -481,6 +483,7 @@ def localize_stop(raw: str, lang: str, names) -> str:
     - ``"천상 - 구영리 - 명촌 (종점)"`` 같은 경유 문자열은 `` - `` 토큰별로 번역.
     - ``"명촌 (시내) 방면"`` → ``dir.towards``(en ``"To Myeongchon (Ulsan)"``).
     - ``"진목회관 (시내)"`` → 기준명은 사전, 괄호 주석은 ``stop.annot.*`` 어휘(없으면 사전, 그래도 없으면 원문).
+    - ``"5개 정류장 전"``·``"바로 앞 정류장"``(국토부 도착정보의 위치 글) → ``stop.away``·``stop.previous``.
     - 사전에 없는 기준명은 한국어 원문을 유지한다(깨지지 않는 폴백).
     """
     if not raw or lang == DEFAULT_LANG:
@@ -488,6 +491,9 @@ def localize_stop(raw: str, lang: str, names) -> str:
     if _JOIN in raw:
         return _JOIN.join(localize_stop(tok, lang, names) for tok in raw.split(_JOIN))
     stripped = raw.strip()
+    away = STOPS_AWAY_RE.fullmatch(stripped)
+    if away:
+        return translate("stop.away", lang, n=away.group(1)) if away.group(1) else translate("stop.previous", lang)
     if stripped.endswith(_TOWARDS_SUFFIX) and stripped != _TOWARDS_SUFFIX:
         inner = stripped[: -len(_TOWARDS_SUFFIX)].strip()
         return translate("dir.towards", lang, stop=localize_stop(inner, lang, names))

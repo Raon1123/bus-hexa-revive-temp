@@ -240,3 +240,13 @@ def test_live_present_not_labeled_departure():
     assert all("출발" not in r.present for r in live)
     timetable = [r for r in snapshot.rows if r.source == "timetable"]
     assert timetable and all(r.present.endswith("출발 예정") for r in timetable)
+
+
+def test_stops_away_text_has_no_running_suffix():
+    """국토부 정보로 채운 행은 "5개 정류장 전 운행 중"이 아니라 "5개 정류장 전"이라고 쓴다."""
+    arrivals = [Arrival("196000421", "5개 정류장 전", "울산1", 300, source="molit")]
+    snapshot = get_board_data(
+        STOP_ID, make_clock(8, 30), client=make_client(arrivals),
+        timetable_provider=make_timetable_provider(TIMETABLE_DATA),
+    )
+    assert [r.present for r in snapshot.rows if r.source == "live"] == ["5개 정류장 전"]

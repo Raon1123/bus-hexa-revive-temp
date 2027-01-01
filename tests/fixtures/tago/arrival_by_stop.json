@@ -1,0 +1,50 @@
+{
+ "response": {
+  "header": {
+   "resultCode": "00",
+   "resultMsg": "NORMAL SERVICE."
+  },
+  "body": {
+   "items": {
+    "item": [
+     {
+      "nodeid": "USB196040234",
+      "nodenm": "울산과학기술원",
+      "routeid": "USB196000422",
+      "routeno": "513",
+      "routetp": "일반버스",
+      "arrtime": "1666",
+      "arrprevstationcnt": "20",
+      "vehicleno": "울산71자2678",
+      "vehicletp": "저상버스"
+     },
+     {
+      "nodeid": "USB196040234",
+      "nodenm": "울산과학기술원",
+      "routeid": "USB196000422",
+      "routeno": "513",
+      "routetp": "일반버스",
+      "arrtime": "42",
+      "arrprevstationcnt": "0",
+      "vehicleno": "울산71자2757",
+      "vehicletp": "저상버스"
+     },
+     {
+      "nodeid": "USB196040234",
+      "nodenm": "울산과학기술원",
+      "routeid": "USB196000421",
+      "routeno": "513",
+      "routetp": "일반버스",
+      "arrtime": "672",
+      "arrprevstationcnt": "9",
+      "vehicleno": "울산71자2652",
+      "vehicletp": "저상버스"
+     }
+    ]
+   },
+   "numOfRows": 50,
+   "pageNo": 1,
+   "totalCount": 3
+  }
+ }
+}

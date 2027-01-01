@@ -26,6 +26,8 @@ class ArrivalStatus:
     consecutive_errors: int     # 연속 실패 사이클 수 (성공이면 0으로 리셋)
     last_success_at: str | None  # 마지막 성공 사이클 시작 ISO8601
     last_error_msg: str | None   # 마지막 오류 메시지 (없으면 None)
+    stops_fallback: int = 0      # 국토부 도착정보로 채운 정류장 수(울산 실패 중)
+    fallback_calls: int = 0      # 오늘 국토부를 부른 횟수
 
 
 def _iso(value) -> str:
@@ -45,6 +47,8 @@ def _to_status(rec: dict) -> ArrivalStatus:
         consecutive_errors=rec.get("consecutive_errors", 0),
         last_success_at=rec.get("last_success_at"),
         last_error_msg=rec.get("last_error_msg"),
+        stops_fallback=rec.get("stops_fallback", 0),
+        fallback_calls=rec.get("fallback_calls", 0),
     )
 
 
@@ -56,11 +60,12 @@ class ArrivalStatusWriter:
         self.max_history = max_history
 
     def write(self, *, cycle_started_at, stops_ok: int, stops_total: int,
-              last_error_msg: str | None = None) -> None:
+              last_error_msg: str | None = None, stops_fallback: int = 0,
+              fallback_calls: int = 0) -> None:
         """사이클 결과를 기록한다.
 
         성공 정의: stops_ok == stops_total (모든 정류장 성공).
-        부분 실패여도 consecutive_errors는 1 증가한다.
+        부분 실패여도 consecutive_errors는 1 증가한다. 국토부로 채운 정류장도 울산 실패로 센다.
         """
         history = _load(self.path)
         prev = history[-1] if history else None
@@ -81,6 +86,8 @@ class ArrivalStatusWriter:
             "last_success_at": last_success,
             # PM-016: 예외 문자열에 요청 URL(serviceKey=…)이 섞일 수 있어 저장 전 가림.
             "last_error_msg": redact_secrets(last_error_msg) if last_error_msg else last_error_msg,
+            "stops_fallback": stops_fallback,
+            "fallback_calls": fallback_calls,
         }
         history.append(record)
         if len(history) > self.max_history:

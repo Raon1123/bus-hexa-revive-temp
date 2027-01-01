@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import datetime
 import logging
-from dataclasses import fields
+from dataclasses import fields, replace
 
 from bushexa.api_clients.ulsan_bis import Arrival
+from bushexa.data.constants import ARRIVAL_SOURCE_MOLIT, MOLIT_ARRIVAL_MAX_AGE_SECONDS
 from bushexa.db.repo_arrival import BusArrivalRepo
 from bushexa.time_utils import KST, Clock, KSTClock
 
@@ -22,6 +23,8 @@ logger = logging.getLogger("bushexa.api_clients.cached_arrival")
 
 # Arrival 재구성 시 허용할 필드명(payload에 잉여 키가 섞여도 안전하게 필터).
 _ARRIVAL_FIELDS = {f.name for f in fields(Arrival)}
+# 조회 뒤 흐른 시간을 뺐을 때 도착 시각이 이만큼 지난 차는 이미 떠난 것으로 보고 내지 않는다.
+_GONE_AFTER_SECONDS = 60
 
 
 class CachedArrivalClient:
@@ -33,6 +36,9 @@ class CachedArrivalClient:
 
     ``max_age_seconds`` 를 주면 그보다 오래된 스냅샷은 '지금 도착정보'로 내지 않는다(``[]``). poller 는 호출이
     실패하면 캐시를 덮지 않으므로, 이 제한이 없으면 장애 동안 지난 도착정보가 지금 것처럼 보인다.
+    국토부 스냅샷(예비 출처)은 드물게 갱신되므로 ``MOLIT_ARRIVAL_MAX_AGE_SECONDS`` 까지 낸다.
+
+    같은 때 ``arrival_time`` 에서 조회 뒤 흐른 시간을 뺀다. 화면은 이 값을 '지금부터 남은 시간'으로 쓴다.
     """
 
     def __init__(self, repo: BusArrivalRepo, *, max_age_seconds: float | None = None,
@@ -41,30 +47,45 @@ class CachedArrivalClient:
         self._max_age = max_age_seconds
         self._clock = clock or KSTClock()
 
-    def _is_stale(self, stop_id: str, fetched_at: str) -> bool:
-        if self._max_age is None:
-            return False
+    def _age(self, stop_id: str, fetched_at: str) -> float | None:
+        """스냅샷이 몇 초 전 것인지. 시각을 읽을 수 없으면 None."""
         try:
             at = datetime.datetime.fromisoformat(fetched_at)
         except (TypeError, ValueError):
             logger.warning("cache fetched_at 형식 오류 stop=%s: %r", stop_id, fetched_at)
-            return True
+            return None
         if at.tzinfo is None:
             at = at.replace(tzinfo=KST)
-        return (self._clock.now() - at).total_seconds() > self._max_age
+        return (self._clock.now() - at).total_seconds()
 
     def fetch_arrivals(self, stop_id: str, *, page: int = 1, rows: int = 50) -> list[Arrival]:
         # page/rows는 라이브 클라와 시그니처 호환을 위해 받되, cache는 전체 스냅샷이라 무시.
         snapshot = self._repo.get(stop_id)
-        if snapshot is None or not snapshot.payload or self._is_stale(stop_id, snapshot.fetched_at):
+        if snapshot is None or not snapshot.payload:
             return []
+        elapsed = 0
+        if self._max_age is not None:
+            age = self._age(stop_id, snapshot.fetched_at)
+            max_age = self._max_age
+            if any(isinstance(i, dict) and i.get("source") == ARRIVAL_SOURCE_MOLIT for i in snapshot.payload):
+                max_age = max(max_age, MOLIT_ARRIVAL_MAX_AGE_SECONDS)
+            if age is None or age > max_age:
+                return []
+            elapsed = max(0, int(age))
         out: list[Arrival] = []
         for item in snapshot.payload:
             try:
                 out.append(Arrival(**{k: v for k, v in item.items() if k in _ARRIVAL_FIELDS}))
             except (TypeError, AttributeError) as exc:
                 logger.warning("cache payload 항목 복원 실패 stop=%s: %s", stop_id, exc)
-        return out
+        return [a for a in (self._remaining(a, elapsed) for a in out) if a is not None]
+
+    @staticmethod
+    def _remaining(arrival: Arrival, elapsed: int) -> Arrival | None:
+        if not elapsed or arrival.arrival_time < 0:   # 음수는 '시간 모름'
+            return arrival
+        left = arrival.arrival_time - elapsed
+        return None if left < -_GONE_AFTER_SECONDS else replace(arrival, arrival_time=max(0, left))
 
     def last_fetched_at(self, stop_id: str) -> str | None:
         """해당 정류장 백업본의 신선도(ISO8601 KST). 없으면 None — staleness 표시용."""

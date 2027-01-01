@@ -296,3 +296,14 @@ class TestLocalizeStop:
                 "Beomseojunghakgyo-ap (Ulsan)"
             g.lang = "ko"
             assert render_template_string("{{ '범서중 (시내)' | stop }}") == "범서중 (시내)"
+
+
+def test_stops_away_text_is_translated():
+    """국토부 도착정보의 위치 글("5개 정류장 전")은 정류장 이름이 아니지만 영어 화면에서 영어로 나온다."""
+    class _NoNames:
+        def lookup(self, name, lang):
+            return None
+
+    assert localize_stop("5개 정류장 전", "en", _NoNames()) == "5 stop(s) away"
+    assert localize_stop("바로 앞 정류장", "en", _NoNames()) == "Previous stop"
+    assert localize_stop("5개 정류장 전", "ko", _NoNames()) == "5개 정류장 전"
