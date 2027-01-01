@@ -1,7 +1,7 @@
 """울산 BIS 도착정보 poller (W9, ADR-010).
 
 화면이 울산 API를 직접·빈번히 호출하면 시간 오차가 발생한다(사용자 보고). 그래서 도착정보는
-**사용자 트래픽과 무관한 고정 주기 데몬**이 5~10초 간격으로 폴링해 ``bus_arrival_cache``에
+**사용자 트래픽과 무관한 데몬**이 사이클 사이에 45초 간격을 두고 폴링해 ``bus_arrival_cache``에
 백업하고, 화면은 그 백업본만 읽는다. 호출 빈도는 화면 요청 수가 아니라 사이클 수에만 비례한다.
 
 graceful 종료·sleep 주입 패턴은 govtrack daemon과 동일(테스트 결정성). 정류장별 호출 실패는
@@ -49,7 +49,9 @@ from bushexa.time_utils import KSTClock
 
 logger = logging.getLogger("bushexa.crawler.arrival_poller")
 
-_DEFAULT_POLL = 7.0  # 권장 5~10초 (ADR-010)
+# 사이클을 마친 뒤의 휴식(초). 7초(ADR-010)는 하루 약 25만 회까지 불러 울산 일일 한도 10만 회를 넘는다.
+# 55초를 넘기면 호출이 한 번 실패할 때 통과 판정의 120초 간격 상한을 넘는다(PM-019).
+_DEFAULT_POLL = 45.0
 # E4: fetch 동시성 기본값. 1=기존 순차 루프와 동일(배포 무변경 — 게이트 방식).
 # 라이브 smoke 게이트 통과 전에는 운영자가 env로 켠다(BUSHEXA_ARRIVAL_FETCH_WORKERS=4).
 _DEFAULT_FETCH_WORKERS = 1

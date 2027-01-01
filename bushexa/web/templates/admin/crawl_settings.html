@@ -62,12 +62,12 @@
             id="arrival-poll"
             name="arrival_poll_seconds"
             value="{{ current.arrival_poll_seconds if 'arrival_poll_seconds' in current else '' }}"
-            placeholder="7"
+            placeholder="45"
             min="{{ min_poll|int }}"
             max="{{ max_poll|int }}"
             step="1"
         >
-        <p class="field-hint">기본값: 7초. 현재 저장값: {% if 'arrival_poll_seconds' in current %}{{ current.arrival_poll_seconds }}초{% else %}(기본값 사용 중){% endif %}</p>
+        <p class="field-hint">기본값: 45초(울산 API 일일 한도 때문이며, 줄이면 한도를 넘을 수 있습니다). 현재 저장값: {% if 'arrival_poll_seconds' in current %}{{ current.arrival_poll_seconds }}초{% else %}(기본값 사용 중){% endif %}</p>
     </div>
 
     <div class="via-actions">

@@ -69,7 +69,7 @@
 | 작업 | 명령 | 설명 |
 |---|---|---|
 | govtrack 데몬 | `bushexa crawl-loop` | 버스 위치를 폴링해 통과 로그를 DB에 적재 (기본 15초) |
-| 도착정보 폴러 | `bushexa arrival-loop` | 울산 BIS 도착정보를 캐시에 적재 (기본 7초), 진목회관·울산역 등의 정류장 통과를 `stop_passage` 에 기록 |
+| 도착정보 폴러 | `bushexa arrival-loop` | 울산 BIS 도착정보를 캐시에 적재 (기본 45초 간격, 일일 호출 한도 때문), 진목회관·울산역 등의 정류장 통과를 `stop_passage` 에 기록 |
 | 저빈도 갱신 | `bushexa cache-refresh-loop` | 매일 02~03시 공휴일·평상시/방학 시간표·철도 시간표 갱신, 주 1회 정류장 ID 점검 |
 | 시간표 크롤 | `bushexa crawl-timetable` | 외부 소스에서 시간표 갱신 |
 
@@ -192,7 +192,7 @@ cp .env.example .env
 | `BUSHEXA_ACCESS_LOG_DAYS` | — | gunicorn 접근 로그 파일 `logs/access-YYYY-MM-DD.log`(IP·User-Agent 포함) 보관 일수 (기본 14, `0` 이면 파일로 쓰지 않음, 정수가 아니면 기동 실패) |
 | `BUSHEXA_RATE_LIMIT` | — | 앞단 nginx 의 주소별 요청 제한(초당 20회). `on`(기본)은 429 로 거절, `log` 는 `logs/ratelimit.log` 에 기록만 |
 | `BUSHEXA_SCRAPE_DECOY` | — | 자동 브라우저·AI 에이전트 UA 에 교란 출발 게시판 (기본 켬, `0`/`false`/`no`/`off` 면 끔) |
-| `BUSHEXA_ARRIVAL_POLL_SECONDS` | — | arrival 워커의 울산 API 폴링 주기(초, 기본 7) |
+| `BUSHEXA_ARRIVAL_POLL_SECONDS` | — | arrival 워커의 울산 API 폴링 주기(초, 기본 45) |
 
 > **보안 주의**
 > - `.env` 와 `secret/` 는 **git에 커밋하지 마세요** (`.gitignore` 처리됨).
