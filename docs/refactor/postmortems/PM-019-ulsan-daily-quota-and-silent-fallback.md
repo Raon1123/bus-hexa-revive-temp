@@ -1,0 +1,40 @@
+---
+status: draft
+postmortem_id: PM-019
+severity: high
+discovered: 2027-01-01
+phase: 운영 (번들 4.4.3 배포 다음 날)
+component: bushexa.crawler.arrival_poller, bushexa.api_clients.composite_location
+related: [PM-008, PM-012, docs/guide/api-usage.md]
+auditor_status: pending
+fix: 2027-01-01 fix/fallback-silent-failure (fallback 만. 호출량은 설정으로 대응, 코드 기본값은 미해결)
+---
+
+# PM-019 — 도착정보 호출이 울산 일일 한도를 넘겨 10:41 부터 도착정보가 비었고, 위치 fallback 은 그 실패를 감췄다
+
+> 부검(postmortem)은 **비난이 아니라 재발 방지**를 위한 기록이다.
+
+## 1. 요약 (3줄)
+
+- **증상:** 화면의 도착정보가 비었다. 운영 로그의 첫 코드 22(`LIMITED NUMBER OF SERVICE REQUESTS EXCEEDS ERROR`)는 2027-01-01 10:41:26 이다.
+- **근본 원인:** 도착정보 poller 는 "한 바퀴 뒤 7초 휴식" 이라 하루 호출 수가 응답 속도에 달려 있다. 4.4.0 의 연결 재사용(bc8f7c8)이 한 바퀴를 줄여 호출이 약 5만 → 약 21만 회(계산값)가 되었고, 일일 한도 100,000 을 넘었다. 한도는 배포 전에 확인하기로 한 항목이었으나 확인 전에 배포했다.
+- **함께 드러난 결함:** 국토부 위치조회가 실패하면 울산 도착정보로 대신하는데, 비예외 `fetch_arrivals` 를 써서 울산까지 실패해도 "성공, 차량 0대" 였다. 상태 화면은 정상인데 통과 기록만 빠진다.
+
+## 2. 영향
+
+- 10:41 부터 자정까지: 화면 도착정보 없음(180초 지난 캐시는 숨김), 정류장 통과 기록(`stop_passage`, 진목회관 환승의 입력) 중단.
+- 2027-01-01 하루의 통과 표본은 오전 것뿐이다. 소요 프로필을 다시 만들 때 치우침을 감안한다.
+- 위치조회 fallback 의 울산 호출은 호출량 계산에 "가변" 으로만 있었다. 같은 날 TAGO 실패 1,700건(대부분 `99 가용한 세션` 인지는 미확인)이면 약 1.9만 회다.
+
+## 3. 대응
+
+- **운영 설정(배포 불필요):** `/admin/crawl-settings` 의 arrival 휴식을 45s 로. 근거는 [api-usage §3](../../guide/api-usage.md).
+- **코드(이번 수정):** fallback 은 `fetch_arrivals_strict` 를 쓴다. 응답한 정류장이 하나도 없으면 원래 TAGO 오류를 올려 노선 실패로 집계하고, 코드 22 를 받으면 남은 정류장을 부르지 않는다.
+- **남은 일:** 코드 기본 휴식값 7s 는 한도를 넘는다(값은 키 소유자 결정). 설정 파일 없이 새로 띄우면 같은 일이 난다. 한도 증량 신청, fallback 이 `bus_arrival_cache` 를 읽는 방안은 미결정. 45s 간격의 통과 기록 재현율은 측정하지 않았다. 소유자가 국토부 버스도착정보(data.go.kr 15098530, 개발계정 하루 10,000회)를 따로 등록했다 — 2027-01-01 확인: `https://apis.data.go.kr/1613000/ArvlInfo/GetSttnAcctoArvlPrearngeInfoList` 응답에 문서에 없는 `vehicleno` 가 있고 현재 정류장 이름은 없다. 예비 출처로 쓰는 것은 설계 전이다.
+
+## 4. 회귀 테스트
+
+- `tests/api_clients/test_composite_location.py::test_fallback_all_stops_failed_reraises_tago_error`
+- `tests/api_clients/test_composite_location.py::test_fallback_stops_calling_after_quota_exceeded`
+- `tests/api_clients/test_composite_location.py::test_cycle_counts_route_as_failed_when_fallback_fails`
+- 호출량 상한을 지키는 테스트는 기본값을 정한 뒤에 쓴다.
