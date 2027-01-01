@@ -5,6 +5,8 @@ ADR-013: 외부 호출은 "빈 결과(정상)"와 "오류"를 구분해 신호�
 """
 from __future__ import annotations
 
+QUOTA_EXCEEDED = "22"   # data.go.kr 일일 호출 한도 초과 (울산·TAGO 공통)
+
 
 class ApiError(RuntimeError):
     """외부 API 호출/응답 관련 오류의 기반."""

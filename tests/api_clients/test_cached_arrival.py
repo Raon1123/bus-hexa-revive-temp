@@ -6,7 +6,7 @@ UlsanBisClient.fetch_arrivals와 동일 인터페이스로 BusArrivalRepo 백업
 from __future__ import annotations
 
 import datetime
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 from bushexa.api_clients.cached_arrival import CachedArrivalClient
 from bushexa.api_clients.ulsan_bis import Arrival
@@ -75,13 +75,30 @@ def test_stale_snapshot_is_not_served_as_current():
     """poller 가 실패해 캐시를 덮지 못하면 옛 스냅샷이 남는다 — max_age 를 넘으면 '지금 도착정보'로 내지 않는다
     (경계: 180초는 보이고 181초는 숨김). fetched_at 은 그대로 읽힌다. max_age 를 안 주면 종전과 같다."""
     repo = _repo()
-    arrival = Arrival(route_id="R1", present_stop="명촌", vehicle_no="1", arrival_time=30)
+    arrival = Arrival(route_id="R1", present_stop="명촌", vehicle_no="1", arrival_time=600)
     repo.upsert("S", [asdict(arrival)], "2026-06-01T08:00:00+09:00")
 
     def client(now):
         return CachedArrivalClient(repo, max_age_seconds=180, clock=_At(now))
 
-    assert client("2026-06-01T08:03:00+09:00").fetch_arrivals("S") == [arrival]
+    assert client("2026-06-01T08:03:00+09:00").fetch_arrivals("S") == [replace(arrival, arrival_time=420)]
     assert client("2026-06-01T08:03:01+09:00").fetch_arrivals("S") == []
     assert client("2026-06-01T08:03:01+09:00").last_fetched_at("S") == "2026-06-01T08:00:00+09:00"
     assert CachedArrivalClient(repo).fetch_arrivals("S") == [arrival]
+
+
+def test_arrival_time_counts_down_since_fetch():
+    """조회한 뒤 흐른 시간을 빼서 낸다 — 45초 전에 '3분'이던 차는 2분 15초다. 막 도착할 차는 0으로 두고,
+    도착 시각이 1분 넘게 지난 차는 떠난 것으로 보고 뺀다. '시간 모름'(-1)은 그대로 둔다."""
+    repo = _repo()
+    for stop, seconds in (("A", 180), ("B", 20), ("C", -1)):
+        repo.upsert(stop, [asdict(Arrival("R1", "명촌", "1", seconds))], "2026-06-01T08:00:00+09:00")
+
+    def left(stop, now):
+        client = CachedArrivalClient(repo, max_age_seconds=180, clock=_At(now))
+        return [a.arrival_time for a in client.fetch_arrivals(stop)]
+
+    assert left("A", "2026-06-01T08:00:45+09:00") == [135]
+    assert left("B", "2026-06-01T08:00:45+09:00") == [0]
+    assert left("B", "2026-06-01T08:01:21+09:00") == []
+    assert left("C", "2026-06-01T08:00:45+09:00") == [-1]

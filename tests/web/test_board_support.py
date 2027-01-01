@@ -263,7 +263,7 @@ def test_arrival_client_hides_stale_cache_and_follows_poll_setting(tmp_path):
     client = arrival_client(_Cfg())
     old = (KSTClock().now() - datetime.timedelta(seconds=400)).isoformat()
     BusArrivalRepo(client._repo.conn).upsert(
-        "S", [{"route_id": "R", "present_stop": "p", "vehicle_no": "v", "arrival_time": 1}], old)
+        "S", [{"route_id": "R", "present_stop": "p", "vehicle_no": "v", "arrival_time": 900}], old)
     assert client.fetch_arrivals("S") == []
     CrawlSettingsStore(default_crawl_settings_path(tmp_path)).save(arrival_poll_seconds=200)
     assert len(arrival_client(_Cfg()).fetch_arrivals("S")) == 1

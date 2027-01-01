@@ -26,13 +26,12 @@ from collections import Counter, defaultdict
 
 import requests
 
-from bushexa.api_clients.errors import TagoError
+from bushexa.api_clients.errors import QUOTA_EXCEEDED, TagoError
 from bushexa.api_clients.tago import BusLocation, TagoResponse
 from bushexa.data.constants import STOP_IDS, TRACKED_ROUTES, clean_stop_name as _clean
 
 logger = logging.getLogger("bushexa.api_clients.composite_location")
 
-_QUOTA_EXCEEDED = "22"   # data.go.kr 일일 호출 한도 초과
 
 
 def _build_name_index() -> tuple[dict[str, str], dict[str, str]]:
@@ -174,7 +173,7 @@ class CompositeLocationClient:
             arrivals = self._arrivals_cached(sid)
             if isinstance(arrivals, Exception):
                 failure = arrivals
-                if getattr(arrivals, "result_code", None) == _QUOTA_EXCEEDED:
+                if getattr(arrivals, "result_code", None) == QUOTA_EXCEEDED:
                     break   # 남은 정류장도 같은 답이므로 부르지 않는다
                 continue
             answered += 1

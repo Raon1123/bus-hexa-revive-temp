@@ -10,6 +10,7 @@ from dataclasses import dataclass, replace
 from typing import Callable, Literal, Protocol
 
 from bushexa.data.constants import (
+    STOPS_AWAY_RE,
     ROUTEID, STOP_IDS, VIA_STOPS, WEEKDAY_STR, clean_stop_name as _clean_stop_name,
 )
 from bushexa.time_utils import Clock, KSTClock, get_weekday
@@ -201,7 +202,9 @@ def _build_live_rows(
         rows.append(BoardRow(
             arrival_time=arrival_time_str,
             bus_number=busno,
-            present=f"{arrival.present_stop} 운행 중",  # "출발"은 시간표(기점 출발 예정)와 혼동돼 쓰지 않는다
+            # "출발"은 시간표(기점 출발 예정)와 혼동돼 쓰지 않는다. 국토부 정보의 "N개 정류장 전"은 그대로 둔다.
+            present=(arrival.present_stop if STOPS_AWAY_RE.fullmatch(arrival.present_stop)
+                     else f"{arrival.present_stop} 운행 중".strip()),
             via_string=via_str,
             source="live",
             arrival_minutes=arrival_mins,

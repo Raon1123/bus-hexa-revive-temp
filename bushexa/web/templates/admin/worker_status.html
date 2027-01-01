@@ -100,6 +100,11 @@
                 <span class="status-fail">일부 실패</span>
             {% endif %}
         </div>
+        {% if arrival.stops_fallback or arrival.fallback_calls %}
+        <div class="field-row">국토부 예비 정보:
+            <strong>{{ arrival.stops_fallback }}곳 사용 중</strong> (오늘 {{ arrival.fallback_calls }}회 호출)
+        </div>
+        {% endif %}
         {% if arrival.last_error_msg %}
         <div class="field-row">마지막 오류: <code>{{ arrival.last_error_msg }}</code></div>
         {% endif %}

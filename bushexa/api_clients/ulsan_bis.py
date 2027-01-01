@@ -33,6 +33,7 @@ class Arrival:
     arrival_time: int  # 초
     stops_left: int | None = None   # PREVSTOPCNT — 남은 정류장 수. 0 이면 바로 앞 정류장에 있다
     route_name: str | None = None   # ROUTENM — 노선 이름
+    source: str | None = None       # None=울산, constants.ARRIVAL_SOURCE_MOLIT=국토부(예비)
 
 
 @dataclass(frozen=True)
