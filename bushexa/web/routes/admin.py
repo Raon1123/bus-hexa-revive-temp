@@ -86,7 +86,7 @@ from bushexa.services.stop_id_check import load_check
 from bushexa.services.recrawl_job import RecrawlJob, ConflictError
 from bushexa.services import ab_dwell, route_map_ab, timetable_ab
 from bushexa.services.timetable_editor import TimetableEditor, ValidationError
-from bushexa.services.board_support import regular_timetable_provider
+from bushexa.services.board_support import arrival_max_age_seconds, regular_timetable_provider
 from bushexa.services.vacation_periods import VacationPeriodStore, default_vacation_path
 from bushexa.services.via_editor import ViaEditor, default_via_path
 from bushexa.time_utils import KSTClock, get_now, is_holiday
@@ -1822,7 +1822,7 @@ def backup_import_confirm():
 # F4 — 워커 상태 대시보드 /admin/worker-status
 # ─────────────────────────────────────────────────
 
-_STALE_SECS = 60  # 마지막 사이클이 이 초보다 오래되면 "stale" 경고
+_STALE_SECS = 60  # govtrack 의 마지막 사이클이 이 초보다 오래되면 "stale" 경고(arrival 은 화면 숨김 기준)
 
 
 def _get_arrival_reader() -> ArrivalStatusReader:
@@ -1856,18 +1856,20 @@ def worker_status() -> str:
     arrival_reader = _get_arrival_reader()
     arrival = arrival_reader.latest()
 
-    def _is_stale(status) -> bool:
+    def _is_stale(status, limit) -> bool:
         if not status:
             return False
         diff = _seconds_since(status.cycle_started_at, clock)
-        return diff is not None and diff > _STALE_SECS
+        return diff is not None and diff > limit
+
+    arrival_limit = arrival_max_age_seconds(current_app.config["BUSHEXA_CONFIG"].data_dir)
 
     return render_template(
         "admin/worker_status.html",
         govtrack=govtrack,
-        govtrack_stale=_is_stale(govtrack),
+        govtrack_stale=_is_stale(govtrack, _STALE_SECS),
         arrival=arrival,
-        arrival_stale=_is_stale(arrival),
+        arrival_stale=_is_stale(arrival, arrival_limit),
     )
 
 

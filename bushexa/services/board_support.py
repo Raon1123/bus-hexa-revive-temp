@@ -94,6 +94,14 @@ def _reset_read_connections() -> None:
     _READ_CONN_CACHE.clear()
 
 
+def arrival_max_age_seconds(data_dir) -> float:
+    """도착정보가 낡았다고 보는 나이(초). 공개 화면의 숨김과 관리자 워커 상태의 경고가 같은 값을 쓴다."""
+    if data_dir is None:
+        return ARRIVAL_CACHE_MAX_AGE_SECONDS
+    poll = CrawlSettingsStore(default_crawl_settings_path(data_dir)).arrival_poll_seconds(0)
+    return max(ARRIVAL_CACHE_MAX_AGE_SECONDS, 3 * poll)
+
+
 def arrival_client(config) -> CachedArrivalClient:
     """config.database_url로 영속 read 연결을 얻어 CachedArrivalClient를 반환한다.
 
@@ -104,11 +112,7 @@ def arrival_client(config) -> CachedArrivalClient:
     ``ARRIVAL_CACHE_MAX_AGE_SECONDS``(관리자가 폴링 주기를 늘렸으면 주기의 3배) 보다 오래된 스냅샷은 내지 않는다.
     """
     conn = get_read_connection(config.database_url)
-    max_age = ARRIVAL_CACHE_MAX_AGE_SECONDS
-    data_dir = getattr(config, "data_dir", None)
-    if data_dir is not None:
-        poll = CrawlSettingsStore(default_crawl_settings_path(data_dir)).arrival_poll_seconds(0)
-        max_age = max(max_age, 3 * poll)
+    max_age = arrival_max_age_seconds(getattr(config, "data_dir", None))
     return CachedArrivalClient(BusArrivalRepo(conn), max_age_seconds=max_age)
 
 
