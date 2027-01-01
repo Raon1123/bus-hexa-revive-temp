@@ -1,9 +1,8 @@
 """울산 도착정보를 받지 못할 때 국토부 도착정보로 대신한다(PM-019). arrival poller 가 쓴다.
 
-- 평소에는 부르지 않는다. 국토부 한도(하루 10,000)는 18곳을 하루 종일 부르면 한 정류장을 약 2분 반마다 부르는 양이다.
-- 정류장 하나는 울산 응답이 ``MOLIT_ARRIVAL_GRACE_SECONDS`` 동안 없을 때만 부른다(한 번 실패로는 부르지 않는다).
-  울산 일일 한도를 넘긴 것이 확인되면 기다리지 않는다.
-- 다음 호출까지의 간격은 남은 호출 수를 자정까지 고르게 나눈 값이다. 호출 수는 파일에 남겨 재시작해도 이어 센다.
+- 울산이 답하지 않은 정류장만 부른다. 평소에는 부르지 않는다.
+- 한 정류장을 ``MOLIT_ARRIVAL_MIN_INTERVAL_SECONDS`` 보다 자주 부르지 않는다(수집 주기를 짧게 저장해도).
+- 하루 호출 수는 파일에 남겨 재시작해도 이어 세고, 상한에 닿으면 그날은 멈춘다.
 - 01~05시에는 부르지 않는다.
 """
 from __future__ import annotations
@@ -21,7 +20,6 @@ from bushexa.api_clients.ulsan_bis import Arrival
 from bushexa.crawler.state import JSONFileStore
 from bushexa.data.constants import (
     MOLIT_ARRIVAL_DAILY_CALLS,
-    MOLIT_ARRIVAL_GRACE_SECONDS,
     MOLIT_ARRIVAL_MIN_INTERVAL_SECONDS,
     PASSAGE_NIGHT_HOURS,
     STOP_IDS,
@@ -61,7 +59,6 @@ class ArrivalFallback:
         self.usage_path = usage_path
         self.positions = positions
         self.daily_calls = daily_calls
-        self._ulsan_ok_at: dict[str, datetime.datetime] = {}
         self._next_at: dict[str, datetime.datetime] = {}   # 국토부를 다시 불러도 되는 때
         self._serving: set[str] = set()                    # 지금 국토부 정보로 채운 정류장
         self._exhausted_on: str | None = None              # 국토부가 한도 초과로 답한 날
@@ -80,31 +77,10 @@ class ArrivalFallback:
         """``now`` 날짜에 부른 횟수."""
         return self._calls if self._date == now.date().isoformat() else 0
 
-    def ulsan_ok(self, stop_id: str, now: datetime.datetime) -> None:
-        self._ulsan_ok_at[stop_id] = now
-        self._next_at.pop(stop_id, None)
+    def ulsan_ok(self, stop_id: str) -> None:
         self._serving.discard(stop_id)
 
-    def interval_seconds(self, now: datetime.datetime, stops: int) -> float:
-        """정류장 ``stops`` 곳을 자정까지 남은 호출 수로 고르게 부르는 간격."""
-        left = max(1, self.daily_calls - self.calls_on(now))
-        midnight = (now + datetime.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-        night_start, night_end = (now.replace(hour=h, minute=0, second=0, microsecond=0)
-                                  for h in PASSAGE_NIGHT_HOURS)
-        rest = max(0.0, (night_end - max(now, night_start)).total_seconds())
-        active = (midnight - now).total_seconds() - rest
-        return max(MOLIT_ARRIVAL_MIN_INTERVAL_SECONDS, stops * active / left)
-
-    def _due(self, stop_id: str, now: datetime.datetime, ulsan_blocked: bool) -> bool:
-        next_at = self._next_at.get(stop_id)
-        if next_at is not None:
-            return now >= next_at
-        ok_at = self._ulsan_ok_at.get(stop_id)
-        return (ulsan_blocked or ok_at is None
-                or (now - ok_at).total_seconds() >= MOLIT_ARRIVAL_GRACE_SECONDS)
-
-    def fetch(self, failed_stops: list[str], clock, *,
-              ulsan_blocked: bool) -> Iterator[tuple[str, list[Arrival]]]:
+    def fetch(self, failed_stops: list[str], clock) -> Iterator[tuple[str, list[Arrival]]]:
         """울산이 실패한 정류장 가운데 부를 때가 된 곳을 차례로 불러 성공한 것만 yield한다.
 
         네트워크 오류나 한도 초과에서 그 회차를 멈춘다. 어떤 실패도 예외로 내지 않는다(ADR-013).
@@ -116,11 +92,12 @@ class ArrivalFallback:
             return
         if self._date != today:
             self._date, self._calls = today, 0
-            self._next_at.clear()   # 어제 남은 호출 수로 정한 간격
-        due = [s for s in failed_stops if self._due(s, now, ulsan_blocked)]
+        due = [s for s in failed_stops if s not in self._next_at or now >= self._next_at[s]]
         if not due:
             return
-        interval = datetime.timedelta(seconds=self.interval_seconds(now, len(failed_stops)))
+        # 회차가 중간에 멈춰도 다음에는 못 부른 곳부터 — 답이 없는 한 곳이 나머지를 막지 않게.
+        due.sort(key=lambda s: self._next_at.get(s, now - datetime.timedelta(days=1)))
+        interval = datetime.timedelta(seconds=MOLIT_ARRIVAL_MIN_INTERVAL_SECONDS)
         positions = self._read_positions(now)
         before = self._calls
         try:
@@ -149,8 +126,7 @@ class ArrivalFallback:
         finally:
             if self._calls != before:
                 self._save()
-                logger.info("국토부 도착정보 %d곳 조회(오늘 %d회), 다음 조회까지 %.0f초",
-                            self._calls - before, self._calls, interval.total_seconds())
+                logger.info("국토부 도착정보 %d곳 조회(오늘 %d회)", self._calls - before, self._calls)
 
     def _read_positions(self, now: datetime.datetime) -> Positions:
         if self.positions is None:

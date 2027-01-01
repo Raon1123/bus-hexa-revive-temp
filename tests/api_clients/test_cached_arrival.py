@@ -102,17 +102,3 @@ def test_arrival_time_counts_down_since_fetch():
     assert left("B", "2026-06-01T08:00:45+09:00") == [0]
     assert left("B", "2026-06-01T08:01:21+09:00") == []
     assert left("C", "2026-06-01T08:00:45+09:00") == [-1]
-
-
-def test_molit_snapshot_is_served_longer():
-    """국토부로 채운 정류장은 갱신이 드물어 5분까지 보인다. 울산 정보는 3분이 지나면 숨는다."""
-    repo = _repo()
-    repo.upsert("U", [asdict(Arrival("R1", "명촌", "1", 900))], "2026-06-01T08:00:00+09:00")
-    repo.upsert("M", [asdict(Arrival("R1", "3개 정류장 전", "1", 900, source="molit"))],
-                "2026-06-01T08:00:00+09:00")
-
-    def count(stop, now):
-        return len(CachedArrivalClient(repo, max_age_seconds=180, clock=_At(now)).fetch_arrivals(stop))
-
-    assert (count("U", "2026-06-01T08:04:00+09:00"), count("M", "2026-06-01T08:04:00+09:00")) == (0, 1)
-    assert count("M", "2026-06-01T08:05:01+09:00") == 0

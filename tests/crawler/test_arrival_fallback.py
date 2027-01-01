@@ -13,7 +13,6 @@ from bushexa.crawler.arrival_fallback import ArrivalFallback, govtrack_positions
 from bushexa.crawler.arrival_poller import run_arrival_poller
 from bushexa.data.constants import (
     MOLIT_ARRIVAL_DAILY_CALLS,
-    MOLIT_ARRIVAL_MAX_AGE_SECONDS,
     SERACH_STOPS,
     STOP_IDS,
 )
@@ -132,17 +131,13 @@ def test_passage_only_stops_are_not_called_while_blocked():
     assert "EXTRA" not in ulsan.calls and len(ulsan.calls) == 1
 
 
-def test_single_stop_failure_waits_before_using_molit():
-    """정류장 하나가 한 번 실패했다고 부르지 않는다. 2분 넘게 답이 없을 때 그 정류장만 부른다."""
+def test_single_stop_failure_uses_molit_for_that_stop_only():
+    """정류장 하나만 실패하면 그 회차에 그 정류장만 국토부로 채우고 나머지는 울산 정보를 쓴다."""
     bad = SERACH_STOPS[3]
-    clock = _Clock()
-    ulsan = _Ulsan(lambda stop, n: UlsanBisError("300") if stop == bad and clock.at > NOON else [])
     molit = _Molit()
-    _run(ulsan, molit, cycles=3, clock=clock)   # 실패 45·90초째
-    assert molit.calls == []
-    clock.at = NOON
-    _run(ulsan, molit, cycles=4, clock=clock)   # 135초째
+    repo = _run(_Ulsan(lambda stop, n: UlsanBisError("300") if stop == bad else []), molit)
     assert molit.calls == [bad]
+    assert (bad, ["molit"]) in repo.rows and len(repo.rows) == len(SERACH_STOPS)
 
 
 def test_unresponsive_ulsan_does_not_hold_the_cycle():
@@ -153,9 +148,8 @@ def test_unresponsive_ulsan_does_not_hold_the_cycle():
     assert len(repo.rows) == len(SERACH_STOPS)
 
 
-def test_daily_calls_stay_within_limit_and_screen_stays_filled():
-    """울산이 하루 종일 막혀도 국토부 호출은 상한 안이고, 낮 동안 어느 정류장도 화면에서 숨는 시간(5분)보다
-    오래 비지 않는다."""
+def test_day_long_outage_keeps_the_usual_refresh_within_limit():
+    """울산이 하루 종일 막혀도 낮에는 평소처럼 45초마다 채우고, 호출은 하루 한도 안이며, 01~05시에는 쉰다."""
     clock = _Clock(NOON.replace(hour=0))
     filled = []
 
@@ -163,15 +157,23 @@ def test_daily_calls_stay_within_limit_and_screen_stays_filled():
         filled.append((stop, clock.at))
         return []
 
-    molit = _Molit(answer)
-    fallback = ArrivalFallback(molit)
-    _run(_Ulsan(lambda *_: QUOTA), molit, clock=clock, fallback=fallback, cycles=24 * 3600 // 45 - 1)
-    assert MOLIT_ARRIVAL_DAILY_CALLS * 0.8 < len(molit.calls) <= MOLIT_ARRIVAL_DAILY_CALLS
+    _run(_Ulsan(lambda *_: QUOTA), _Molit(answer), clock=clock, cycles=24 * 3600 // 45 - 1)
+    assert len(filled) <= MOLIT_ARRIVAL_DAILY_CALLS
     for stop in SERACH_STOPS:
         times = [at for s, at in filled if s == stop and at.hour >= 5]
-        assert max((b - a).total_seconds() for a, b in zip(times, times[1:])) <= MOLIT_ARRIVAL_MAX_AGE_SECONDS
-        assert times[-1].hour == 23 and times[-1].minute >= 55
+        assert {(b - a).total_seconds() for a, b in zip(times, times[1:])} == {45}
+        assert times[-1] > NOON.replace(hour=23, minute=58)
     assert not [1 for _s, at in filled if 1 <= at.hour < 5]
+
+
+def test_short_poll_setting_does_not_burn_the_limit():
+    """관리자가 수집 주기를 3초로 저장해도 한 정류장을 40초보다 자주 부르지 않는다."""
+    clock, molit = _Clock(), _Molit()
+    fallback = ArrivalFallback(molit)
+    for _ in range(20):   # 1분
+        list(fallback.fetch(["S"], clock))
+        clock.sleep(3)
+    assert len(molit.calls) == 2
 
 
 def test_call_count_survives_restart_and_resets_next_day(tmp_path):
@@ -208,7 +210,7 @@ def test_position_comes_from_location_tracker_when_recent(tmp_path):
     def shown(seen_at):
         state.write_text(json.dumps([["R", "울산1", node, 5, seen_at.isoformat()]]))
         fallback = ArrivalFallback(_Molit(), positions=lambda now: govtrack_positions(state, now))
-        [(_, [arrival])] = list(fallback.fetch(["S"], _Clock(), ulsan_blocked=True))
+        [(_, [arrival])] = list(fallback.fetch(["S"], _Clock()))
         return arrival.present_stop
 
     assert shown(NOON - datetime.timedelta(seconds=60)) == name

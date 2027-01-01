@@ -196,10 +196,10 @@ def _build_fallback(config) -> ArrivalFallback:
     )
 
 
-def _fill_from_fallback(fallback, failed, repo, clock, *, ulsan_blocked: bool) -> None:
+def _fill_from_fallback(fallback, failed, repo, clock) -> None:
     """울산이 답하지 않은 정류장의 캐시를 국토부 정보로 채운다. 실패해도 수집을 멈추지 않는다."""
     try:
-        for stop_id, arrivals in fallback.fetch(failed, clock, ulsan_blocked=ulsan_blocked):
+        for stop_id, arrivals in fallback.fetch(failed, clock):
             repo.upsert(stop_id, [asdict(a) for a in arrivals], clock.now().isoformat())
     except Exception as exc:
         logger.error("국토부 도착정보 저장 실패(계속): %s", exc)
@@ -297,7 +297,7 @@ def run_arrival_poller(config, *, repo=None, client=None, clock=None, sleep=None
                     repo.upsert(stop_id, payload, clock.now().isoformat())   # 화면이 흐른 시간을 뺀다
                     answered.add(stop_id)
                     if fallback is not None:
-                        fallback.ulsan_ok(stop_id, clock.now())
+                        fallback.ulsan_ok(stop_id)
                 ok += 1
             except Exception as exc:
                 # ADR-013: 한 정류장 실패가 루프를 죽이지 않게 — 로그 후 다음 정류장.
@@ -309,8 +309,7 @@ def run_arrival_poller(config, *, repo=None, client=None, clock=None, sleep=None
             if passage is not None and fetch_exc is None:
                 passage.observe(stop_id, arrivals, clock.now())
         if fallback is not None:
-            _fill_from_fallback(fallback, [s for s in stops if s not in answered], repo, clock,
-                                ulsan_blocked=quota_recheck_at is not None)
+            _fill_from_fallback(fallback, [s for s in stops if s not in answered], repo, clock)
         logger.info("arrival cycle: %d/%d 정류장 조회 성공", ok, tried)
         # 상태 기록 (주입된 writer가 있을 때만 — 기존 테스트 무영향)
         if status_writer is not None:

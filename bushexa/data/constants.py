@@ -392,10 +392,8 @@ ARRIVAL_CACHE_MAX_AGE_SECONDS = 180
 ARRIVAL_SOURCE_MOLIT = "molit"
 # 국토부 정보에는 현재 위치가 없어 이 글로 대신한다(만드는 곳: api_clients/tago_arrival, 영어: web/i18n).
 STOPS_AWAY_RE = re.compile(r"(\d+)개 정류장 전|바로 앞 정류장")
-MOLIT_ARRIVAL_DAILY_CALLS = 9000          # 공개된 한도는 개발계정 하루 10,000. 시험 호출 몫을 남긴다
-MOLIT_ARRIVAL_MIN_INTERVAL_SECONDS = 60   # 호출이 많이 남아도 한 정류장을 이보다 자주 부르지 않는다
-MOLIT_ARRIVAL_GRACE_SECONDS = 120         # 울산 응답이 이만큼 없어야 부른다(화면이 숨기는 180초 전)
-MOLIT_ARRIVAL_MAX_AGE_SECONDS = 300       # 갱신 간격이 길어(종일이면 약 2분 반) 숨기는 기준을 따로 둔다
+MOLIT_ARRIVAL_DAILY_CALLS = 90000         # 한도는 하루 100,000(소유자 확인 2027-01-01). 시험 호출 몫을 남긴다
+MOLIT_ARRIVAL_MIN_INTERVAL_SECONDS = 40   # 기본 수집 주기(45초)마다 부르고 그보다 자주는 부르지 않는다: 하루 최대 약 3.2만
 MOLIT_ARRIVAL_TIMEOUT_SECONDS = 5
 ULSAN_QUOTA_RECHECK_SECONDS = 600         # 한도 초과 뒤 울산을 한 번 불러 풀렸는지 보는 간격
 ARRIVAL_MAX_NETWORK_ERRORS = 3            # 울산이 이만큼 연속으로 무응답이면 그 회차는 멈추고 예비로 넘어간다

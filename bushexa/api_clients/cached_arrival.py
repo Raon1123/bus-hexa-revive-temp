@@ -15,7 +15,6 @@ import logging
 from dataclasses import fields, replace
 
 from bushexa.api_clients.ulsan_bis import Arrival
-from bushexa.data.constants import ARRIVAL_SOURCE_MOLIT, MOLIT_ARRIVAL_MAX_AGE_SECONDS
 from bushexa.db.repo_arrival import BusArrivalRepo
 from bushexa.time_utils import KST, Clock, KSTClock
 
@@ -36,7 +35,6 @@ class CachedArrivalClient:
 
     ``max_age_seconds`` 를 주면 그보다 오래된 스냅샷은 '지금 도착정보'로 내지 않는다(``[]``). poller 는 호출이
     실패하면 캐시를 덮지 않으므로, 이 제한이 없으면 장애 동안 지난 도착정보가 지금 것처럼 보인다.
-    국토부 스냅샷(예비 출처)은 드물게 갱신되므로 ``MOLIT_ARRIVAL_MAX_AGE_SECONDS`` 까지 낸다.
 
     같은 때 ``arrival_time`` 에서 조회 뒤 흐른 시간을 뺀다. 화면은 이 값을 '지금부터 남은 시간'으로 쓴다.
     """
@@ -66,10 +64,7 @@ class CachedArrivalClient:
         elapsed = 0
         if self._max_age is not None:
             age = self._age(stop_id, snapshot.fetched_at)
-            max_age = self._max_age
-            if any(isinstance(i, dict) and i.get("source") == ARRIVAL_SOURCE_MOLIT for i in snapshot.payload):
-                max_age = max(max_age, MOLIT_ARRIVAL_MAX_AGE_SECONDS)
-            if age is None or age > max_age:
+            if age is None or age > self._max_age:
                 return []
             elapsed = max(0, int(age))
         out: list[Arrival] = []
